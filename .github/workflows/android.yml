@@ -93,18 +93,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release
-          cp preview/app-debug.apk release/AFewMoreSteps-Preview.apk
-          zip -qr release/Krokomierz-source.zip android backend README.md .github/workflows/android.yml
+          cp preview/app-debug.apk release/Krokomierz-Preview.apk
+          zip -qr release/Krokomierz-source.zip . -x "./.git/*" "./release/*"
       - name: Publish Preview release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: preview-${{ github.run_number }}
-          name: A Few More Steps 2.1.0 — Preview build ${{ github.run_number }}
+          name: Krokomierz — A Few More Steps 2.1.0 — Preview build ${{ github.run_number }}
           prerelease: true
           make_latest: false
           generate_release_notes: true
           files: |
-            release/AFewMoreSteps-Preview.apk
+            release/Krokomierz-Preview.apk
             release/Krokomierz-source.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -175,7 +175,7 @@ jobs:
           cp "$APK" release/AFewMoreSteps.apk
           sha256sum release/AFewMoreSteps.apk
       - name: Package complete source
-        run: zip -qr release/Krokomierz-source.zip android backend README.md .github/workflows/android.yml
+        run: zip -qr release/Krokomierz-source.zip . -x "./.git/*" "./release/*"
       - name: Publish APK and source archive
         uses: softprops/action-gh-release@v2
         with:
