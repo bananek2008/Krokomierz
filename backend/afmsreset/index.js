@@ -2,17 +2,17 @@ import pg from "pg";
 import { createHash, timingSafeEqual } from "node:crypto";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 3, idleTimeoutMillis: 10000 });
-const RESET_CODE_SHA256 = process.env.AFMS_RESET_CODE_SHA256 || "";
+const RESET_CODE = process.env.AFMS_RESET_CODE || "";
 const OWNER_EMAIL = "bartoszekyt79@gmail.com";
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
 function codeMatches(value) {
-  if (typeof value !== "string") return false;
-  const digest = Buffer.from(createHash("sha256").update(value).digest("hex"), "utf8");
-  const expected = Buffer.from(RESET_CODE_SHA256, "utf8");
-  return digest.length === expected.length && timingSafeEqual(digest, expected);
+  if (!RESET_CODE || typeof value !== "string") return false;
+  const supplied = Buffer.from(value, "utf8");
+  const expected = Buffer.from(RESET_CODE, "utf8");
+  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }
 async function authenticate(request) {
   const authorization = request.headers.get("authorization") || "";
