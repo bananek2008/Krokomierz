@@ -1,46 +1,50 @@
 # Krokomierz — A Few More Steps
 
-Natywna aplikacja Android o identyfikatorze pakietu `pl.afewmoresteps.app`. Projekt nie korzysta z WebView ani strony WWW jako interfejsu.
+Natywna aplikacja Android. Główny identyfikator pakietu: `pl.afewmoresteps.app`. Interfejs nie korzysta z WebView ani z witryny internetowej.
 
-## Aplikacja
+## Funkcje
 
-- natywny krokomierz działający w tle;
-- aktualizacja ekranu aplikacji po zdarzeniu czujnika;
-- dzienny wynik, dystans, kalorie, aktywny czas, statystyki, historia i rekord;
+- krokomierz działający w tle z czujnikiem systemowym i filtrowanym trybem zapasowym;
+- natychmiastowe przekazywanie zaakceptowanych kroków do otwartej aplikacji;
+- dzienny wynik, suma, rekord, dystans, kalorie, aktywny czas, statystyki i wykres;
 - mapa, zapisane miejsca, rejestrowanie tras, dziennik i osiągnięcia;
 - rejestracja i logowanie e-mail/hasło;
 - panel administratora.
 
-## Reset administratora
+## Kompilacja i pobieranie APK
 
-Interfejs ma trzy tryby: dzienny, wszystkie kroki i całe konto. W każdym przypadku aplikacja wymaga kodu administratora i dodatkowego potwierdzenia. Kod jest sprawdzany po stronie serwera, a sesja i rola administratora nie są usuwane.
+Workflow: `.github/workflows/android.yml`.
 
-Kod backendu znajduje się w `backend/afmsreset/`. Funkcję Neon trzeba wdrożyć jako `afmsreset` na tym samym projekcie i gałęzi bazy AFMS. Wymagana zmienna funkcji: `AFMS_RESET_CODE`. Bez wdrożonej funkcji resetów operacja w aplikacji nie zostanie wykonana.
+- Każde uruchomienie kompiluje wariant Debug i publikuje instalacyjny plik **Krokomierz-Preview-APK** w sekcji Artifacts danego uruchomienia GitHub Actions.
+- Wariant Preview ma identyfikator `pl.afewmoresteps.app.preview` i nazwę „A Few More Steps Preview”. Można go zainstalować obok dotychczasowej aplikacji. To wersja testowa, a nie aktualizacja obecnej instalacji.
+- Wariant Release zachowuje identyfikator `pl.afewmoresteps.app` i trafia do GitHub Releases wyłącznie wtedy, gdy jest dostępny oryginalny klucz podpisujący.
 
-## Pobieranie APK
+Uruchomienia: https://github.com/bananek2008/Krokomierz/actions
 
-Każde poprawne wydanie ma trafić do GitHub Releases:
+## Zgodność aktualizacji z poprzednią aplikacją
 
-https://github.com/bananek2008/Krokomierz/releases/latest
-
-Workflow `.github/workflows/android.yml` buduje natywny APK, weryfikuje identyfikator `pl.afewmoresteps.app` oraz oryginalny certyfikat, a następnie publikuje APK i archiwum źródeł w GitHub Releases.
-
-## Wymagany klucz podpisujący
-
-Aby APK instalowało się jako aktualizacja poprzedniej wersji bez odinstalowania aplikacji, musi być podpisane tym samym prywatnym kluczem co poprzednia wersja. Oczekiwany odcisk SHA-256 certyfikatu:
+Poprzednia wersja była podpisana certyfikatem o odcisku SHA-256:
 
 `f7f675d1e21b145aa9cabdb3f58678f934bb534b578285e5a99b727c05e196c8`
 
-W ustawieniach repozytorium GitHub → Settings → Secrets and variables → Actions należy dodać:
-- `AFMS_KEYSTORE_BASE64` — plik JKS zakodowany base64;
+Aby zainstalować nowy Release na istniejącej aplikacji bez odinstalowania, musi zostać użyty ten sam prywatny klucz JKS. Workflow weryfikuje odcisk certyfikatu i zatrzymuje publikowanie, jeśli podpis jest inny.
+
+W ustawieniach repozytorium GitHub → Settings → Secrets and variables → Actions wymagane są:
+- `AFMS_KEYSTORE_BASE64` — oryginalny plik JKS zakodowany Base64;
 - `AFMS_KEYSTORE_PASSWORD` — hasło magazynu;
 - `AFMS_KEY_ALIAS` — alias klucza;
 - `AFMS_KEY_PASSWORD` — hasło klucza.
 
-Workflow sprawdza odcisk certyfikatu. Jeżeli nie pasuje do poprzedniej aplikacji, wydanie jest zatrzymywane. Nie wolno generować nowego klucza, jeżeli APK ma aktualizować istniejącą instalację. Klucz prywatny i hasła nie mogą być commitowane do repozytorium.
+Klucza prywatnego ani haseł nie wolno umieszczać w publicznym repozytorium.
+
+## Reset administratora
+
+Interfejs zawiera trzy tryby: dzienny reset kroków, reset wszystkich kroków oraz reset całego konta bez usuwania konta, sesji ani roli administratora. Każda operacja wymaga kodu i dodatkowego potwierdzenia.
+
+Kod backendu znajduje się w `backend/afmsreset/`. Aby reset działał, trzeba wdrożyć funkcję Neon o slugu `afmsreset` na projekcie i gałęzi bazy AFMS oraz ustawić jej tajną zmienną środowiskową `AFMS_RESET_CODE`. Nie dodawaj kodu resetu do tego repozytorium. Dopóki funkcja nie jest wdrożona, opcje resetu nie wykonają operacji na serwerze.
 
 ## Struktura
 
 - `android/` — kompletny projekt natywnej aplikacji Android;
-- `backend/afmsreset/` — kod funkcji Neon do resetowania danych administratora;
-- `.github/workflows/android.yml` — budowanie i publikowanie APK.
+- `backend/afmsreset/` — backend resetów administratora dla Neon;
+- `.github/workflows/android.yml` — kompilacja, artefakt Preview i warunkowe publikowanie Release.
