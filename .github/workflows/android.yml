@@ -77,6 +77,38 @@ jobs:
             echo "::notice::Debug compilation passed. Release is waiting for the original signing key GitHub Actions secrets."
           fi
 
+
+  preview-release:
+    needs: compile
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download Preview APK
+        uses: actions/download-artifact@v4
+        with:
+          name: Krokomierz-Preview-APK
+          path: preview
+      - name: Package preview and source
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          cp preview/app-debug.apk release/AFewMoreSteps-Preview.apk
+          zip -qr release/Krokomierz-source.zip android backend README.md .github/workflows/android.yml
+      - name: Publish Preview release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: preview-${{ github.run_number }}
+          name: A Few More Steps 2.1.0 — Preview build ${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          generate_release_notes: true
+          files: |
+            release/AFewMoreSteps-Preview.apk
+            release/Krokomierz-source.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   release:
     needs: compile
     if: needs.compile.outputs.signing_ready == 'true'
