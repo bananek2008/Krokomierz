@@ -1675,6 +1675,7 @@ public class MainActivity extends Activity implements LocationListener {
     }
 
     @Override protected void onDestroy() {
+        unregisterStepsReceiver();
         handler.removeCallbacks(liveUpdater);
         try { if (locationManager != null && locationUpdatesActive) locationManager.removeUpdates(this); } catch (Exception ignored) { }
         if (mapView != null) mapView.onDetach();
