@@ -2,7 +2,7 @@ import pg from "pg";
 import { createHash, timingSafeEqual } from "node:crypto";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 3, idleTimeoutMillis: 10000 });
-const RESET_CODE_SHA256 = "f363560f1183b7be9acecf415ebe35899aa1cef0d26df5a541517582199592b7";
+const RESET_CODE_SHA256 = process.env.AFMS_RESET_CODE_SHA256 || "";
 const OWNER_EMAIL = "bartoszekyt79@gmail.com";
 
 function json(body, status = 200) {
