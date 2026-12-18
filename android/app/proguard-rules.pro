@@ -1,0 +1,3 @@
+-keep class org.json.** { *; }
+-keep class pl.afewmoresteps.app.MainActivity$NativeBridge { *; }
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
