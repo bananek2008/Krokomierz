@@ -126,7 +126,6 @@ public class MainActivity extends Activity implements LocationListener {
     private EditText tripCityInput;
     private EditText tripCountryInput;
     private EditText tripTargetInput;
-    private EditText resetCodeInput;
     private Switch lowPowerSwitch;
     private Switch notificationsSwitch;
 
@@ -922,33 +921,48 @@ public class MainActivity extends Activity implements LocationListener {
     }
 
     private void buildAdminResetPanel(LinearLayout parent) {
-        LinearLayout reset = card();
+        TextView reset = actionButton("Zaawansowane: reset danych", false);
+        reset.setTextSize(12);
         parent.addView(reset, fullWidth());
-        addText(reset, "Reset danych", 15, WHITE, true);
-        addText(reset, "Wpisz kod administratora, a następnie wybierz zakres resetu.", 11, MUTED, false);
-        addGap(reset, 8);
-        resetCodeInput = field("8-cyfrowy kod administratora", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        resetCodeInput.setTransformationMethod(PasswordTransformationMethod.getInstance());
-        reset.addView(resetCodeInput, fullWidth());
-        addGap(reset, 8);
-        TextView daily = actionButton("Reset tylko dzisiejszych kroków", false);
-        reset.addView(daily, fullWidth());
-        daily.setOnClickListener(v -> requestAdminReset("daily"));
-        addGap(reset, 7);
-        TextView all = actionButton("Reset wszystkich kroków", false);
-        reset.addView(all, fullWidth());
-        all.setOnClickListener(v -> requestAdminReset("all"));
-        addGap(reset, 7);
-        TextView account = actionButton("Reset całego konta", false);
-        account.setTextColor(ORANGE);
-        reset.addView(account, fullWidth());
-        account.setOnClickListener(v -> requestAdminReset("account"));
+        reset.setOnClickListener(v -> showAdminResetCodeDialog());
     }
 
-    private void requestAdminReset(String mode) {
+    private void showAdminResetCodeDialog() {
         if (!isAdmin()) { toast("Brak uprawnień administratora."); return; }
-        String code = resetCodeInput == null ? "" : resetCodeInput.getText().toString().trim();
-        if (!code.matches("[0-9]{8}")) { toast("Wpisz 8-cyfrowy kod administratora."); return; }
+        EditText codeInput = field("8-cyfrowy kod administratora", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        codeInput.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        new AlertDialog.Builder(this)
+                .setTitle("Zabezpieczony reset")
+                .setMessage("Podaj kod administratora, aby otworzyć narzędzia resetowania.")
+                .setView(codeInput)
+                .setNegativeButton("Anuluj", null)
+                .setPositiveButton("Dalej", (dialog, which) -> {
+                    String code = codeInput.getText().toString().trim();
+                    if (!code.matches("[0-9]{8}")) {
+                        toast("Kod musi zawierać dokładnie 8 cyfr.");
+                        return;
+                    }
+                    showAdminResetOptions(code);
+                })
+                .show();
+    }
+
+    private void showAdminResetOptions(String code) {
+        String[] labels = {
+                "1. Reset tylko dzisiejszych kroków",
+                "2. Reset wszystkich kroków",
+                "3. Reset całego konta"
+        };
+        String[] modes = {"daily", "all", "account"};
+        new AlertDialog.Builder(this)
+                .setTitle("Wybierz zakres resetu")
+                .setItems(labels, (dialog, which) -> requestAdminReset(modes[which], code))
+                .setNegativeButton("Anuluj", null)
+                .show();
+    }
+
+    private void requestAdminReset(String mode, String code) {
+        if (!isAdmin()) { toast("Brak uprawnień administratora."); return; }
         String title;
         String message;
         if ("daily".equals(mode)) {
@@ -996,7 +1010,6 @@ public class MainActivity extends Activity implements LocationListener {
                 handler.postDelayed(this::startStepCounter, 450);
             }
             activitySnapshot = new JSONObject();
-            if (resetCodeInput != null) resetCodeInput.setText("");
             updateHomeMetrics();
             updateStatsMetrics();
             if (stepChart != null) stepChart.invalidate();
