@@ -141,22 +141,19 @@ public class MainActivity extends Activity implements LocationListener {
     private Polyline routeLine;
     private StepBarChart stepChart;
     private boolean stepsReceiverRegistered = false;
+    private final List<TextView> historyStepLabels = new ArrayList<>();
+    private final List<String> historyStepDates = new ArrayList<>();
 
     private final BroadcastReceiver stepsReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            updateHomeMetrics();
-            if ("stats".equals(currentTab)) updateStatsMetrics();
-            if (stepChart != null) stepChart.invalidate();
+            refreshLiveMetrics();
         }
     };
 
     private final Runnable liveUpdater = new Runnable() {
         @Override public void run() {
-            if (!token.isEmpty()) {
-                updateHomeMetrics();
-                if ("stats".equals(currentTab)) updateStatsMetrics();
-            }
-            handler.postDelayed(this, 900);
+            if (!token.isEmpty()) refreshLiveMetrics();
+            handler.postDelayed(this, 500);
         }
     };
 
@@ -203,8 +200,8 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
         sp.topMargin = dp(8);
         box.addView(status, sp);
-        applySafeInsets(box);
         setContentView(box);
+        applySafeInsets(box);
     }
 
     private void validateSavedSession() {
@@ -267,8 +264,8 @@ public class MainActivity extends Activity implements LocationListener {
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(BG);
         scroll.addView(page);
-        applySafeInsets(scroll);
         setContentView(scroll);
+        applySafeInsets(scroll);
 
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.app_logo);
@@ -435,9 +432,9 @@ public class MainActivity extends Activity implements LocationListener {
         bottomNav.setGravity(Gravity.CENTER);
         bottomNav.setPadding(dp(7), dp(6), dp(7), dp(7));
         bottomNav.setBackground(drawable(Color.rgb(7,17,25), Color.rgb(33,58,66), 0, 0));
-        root.addView(bottomNav, new LinearLayout.LayoutParams(-1, dp(70)));
-        applySafeInsets(root);
+        root.addView(bottomNav, new LinearLayout.LayoutParams(-1, dp(64)));
         setContentView(root);
+        applySafeInsets(root);
         populateBottomNav();
         showTab("home");
     }
@@ -493,7 +490,7 @@ public class MainActivity extends Activity implements LocationListener {
         scroll.setBackgroundColor(BG);
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(16), dp(13), dp(16), dp(16));
+        body.setPadding(dp(16), dp(10), dp(16), dp(12));
         scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
         scroll.setTag(body);
         return scroll;
@@ -508,7 +505,7 @@ public class MainActivity extends Activity implements LocationListener {
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.app_logo);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        row.addView(logo, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        row.addView(logo, new LinearLayout.LayoutParams(dp(42), dp(42)));
         LinearLayout titleBox = new LinearLayout(this);
         titleBox.setOrientation(LinearLayout.VERTICAL);
         titleBox.setPadding(dp(10), 0, 0, 0);
@@ -520,7 +517,7 @@ public class MainActivity extends Activity implements LocationListener {
         account.setBackground(drawable(SURFACE_ALT, 0, 0, 30));
         row.addView(account, new LinearLayout.LayoutParams(dp(36), dp(36)));
         parent.addView(row, fullWidth());
-        addGap(parent, 20);
+        addGap(parent, 14);
     }
 
     private ScrollView buildHomeScreen() {
@@ -530,7 +527,7 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout hero = card();
         body.addView(hero, fullWidth());
         addText(hero, "AKTYWNOŚĆ NA ŻYWO", 10, TEAL, true);
-        homeSteps = addText(hero, fmt(StepsStore.today(this)), 62, MINT, true);
+        homeSteps = addText(hero, fmt(currentTodaySteps()), 56, MINT, true);
         homeSteps.setLetterSpacing(-0.04f);
         addText(hero, "kroków dzisiaj", 14, MUTED, false);
         addGap(hero, 12);
@@ -639,19 +636,24 @@ public class MainActivity extends Activity implements LocationListener {
     }
 
     private void addHistoryRows(LinearLayout parent, int limit) {
+        historyStepLabels.clear();
+        historyStepDates.clear();
         JSONArray h = activitySnapshot.optJSONArray("history");
         if (h == null || h.length() == 0) {
             for (int i = 0; i < Math.min(limit, 7); i++) {
                 Calendar c = Calendar.getInstance();
                 c.add(Calendar.DAY_OF_YEAR, -i);
                 String dateKey = new SimpleDateFormat("yyyyMMdd", Locale.US).format(c.getTime());
-                long steps = StepsStore.stepsForDate(this, dateKey);
+                String isoDate = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(c.getTime());
+                long steps = stepsForIsoDate(isoDate);
                 if (steps == 0 && i > 0) continue;
                 LinearLayout item = row();
                 parent.addView(item, fullWidth());
                 addText(item, new SimpleDateFormat("dd.MM.yyyy", Locale.forLanguageTag("pl-PL")).format(c.getTime()), 12, WHITE, true);
                 TextView count = makeText(fmt(steps) + " kroków", 12, MUTED, false);
                 item.addView(count);
+                historyStepLabels.add(count);
+                historyStepDates.add(isoDate);
                 addDivider(parent);
             }
             if (parent.getChildCount() <= 3) addText(parent, "Historia pojawi się po zarejestrowaniu kroków.", 12, MUTED, false);
@@ -665,8 +667,11 @@ public class MainActivity extends Activity implements LocationListener {
             item.setGravity(Gravity.CENTER_VERTICAL);
             parent.addView(item, fullWidth());
             addText(item, displayDate(x.optString("activity_date", "")), 12, WHITE, true);
-            TextView count = makeText(fmt(x.optLong("steps")) + " kroków", 12, MUTED, false);
+            String isoDate = x.optString("activity_date", "");
+            TextView count = makeText(fmt(stepsForIsoDate(isoDate)) + " kroków", 12, MUTED, false);
             item.addView(count);
+            historyStepLabels.add(count);
+            historyStepDates.add(isoDate);
             addDivider(parent);
         }
     }
@@ -674,7 +679,7 @@ public class MainActivity extends Activity implements LocationListener {
     private void updateStatsMetrics() {
         if (statsToday == null || statsWeek == null || statsMonth == null || statsTotal == null || statsRecord == null) return;
         JSONObject today = activitySnapshot.optJSONObject("activity");
-        long todaySteps = Math.max(StepsStore.today(this), today == null ? 0 : today.optLong("steps", 0));
+        long todaySteps = currentTodaySteps();
         long week = sumHistory(7), month = sumHistory(30);
         statsToday.setText(fmt(todaySteps));
         statsWeek.setText(fmt(week));
@@ -683,6 +688,41 @@ public class MainActivity extends Activity implements LocationListener {
         JSONObject record = activitySnapshot.optJSONObject("record");
         long best = Math.max(StepsStore.record(this), record == null ? 0 : record.optLong("best_daily_steps"));
         statsRecord.setText(fmt(best));
+        for (int i = 0; i < historyStepLabels.size() && i < historyStepDates.size(); i++) {
+            historyStepLabels.get(i).setText(fmt(stepsForIsoDate(historyStepDates.get(i))) + " kroków");
+        }
+    }
+
+    private long stepsForIsoDate(String isoDate) {
+        if (isoDate == null || !isoDate.matches("\\d{4}-\\d{2}-\\d{2}")) return 0;
+        String key = isoDate.replace("-", "");
+        long local = StepsStore.stepsForDate(this, key);
+        long server = 0;
+        JSONArray history = activitySnapshot.optJSONArray("history");
+        if (history != null) {
+            for (int i = 0; i < history.length(); i++) {
+                JSONObject item = history.optJSONObject(i);
+                if (item != null && isoDate.equals(item.optString("activity_date", ""))) {
+                    server = Math.max(server, item.optLong("steps", 0));
+                }
+            }
+        }
+        JSONObject today = activitySnapshot.optJSONObject("activity");
+        if (today != null && isoDate.equals(today.optString("activity_date", ""))) {
+            server = Math.max(server, today.optLong("steps", 0));
+        }
+        return Math.max(local, server);
+    }
+
+    private long currentTodaySteps() {
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        return Math.max(StepsStore.today(this), stepsForIsoDate(today));
+    }
+
+    private void refreshLiveMetrics() {
+        updateHomeMetrics();
+        if ("stats".equals(currentTab)) updateStatsMetrics();
+        if (stepChart != null) stepChart.invalidate();
     }
 
     private long sumHistory(int days) {
@@ -693,17 +733,7 @@ public class MainActivity extends Activity implements LocationListener {
             c.add(Calendar.DAY_OF_YEAR, -day);
             String key = new SimpleDateFormat("yyyyMMdd", Locale.US).format(c.getTime());
             String iso = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(c.getTime());
-            long local = StepsStore.stepsForDate(this, key);
-            long server = 0;
-            if (h != null) {
-                for (int i = 0; i < h.length(); i++) {
-                    JSONObject item = h.optJSONObject(i);
-                    if (item != null && iso.equals(item.optString("activity_date"))) {
-                        server = Math.max(server, item.optLong("steps"));
-                    }
-                }
-            }
-            sum += Math.max(local, server);
+            sum += stepsForIsoDate(iso);
         }
         return sum;
     }
@@ -1475,9 +1505,7 @@ public class MainActivity extends Activity implements LocationListener {
     }
 
     private void updateHomeMetrics() {
-        long steps = StepsStore.today(this);
-        JSONObject serverToday = activitySnapshot.optJSONObject("activity");
-        if (serverToday != null) steps = Math.max(steps,serverToday.optLong("steps",0));
+        long steps = currentTodaySteps();
         double stride = StepsStore.strideCm(this);
         double weight = StepsStore.weightKg(this);
         double km = steps * stride / 100000.0;
@@ -1655,12 +1683,22 @@ public class MainActivity extends Activity implements LocationListener {
 
     private void applySafeInsets(View content) {
         if (Build.VERSION.SDK_INT < 30) return;
+        final int left = content.getPaddingLeft();
+        final int top = content.getPaddingTop();
+        final int right = content.getPaddingRight();
+        final int bottom = content.getPaddingBottom();
         content.setOnApplyWindowInsetsListener((view, insets) -> {
-            Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
-            view.setPadding(view.getPaddingLeft(), bars.top, view.getPaddingRight(), bars.bottom);
+            Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            view.setPadding(
+                    left,
+                    Math.max(top, safe.top),
+                    right,
+                    Math.max(bottom, safe.bottom)
+            );
             return insets;
         });
-        content.requestApplyInsets();
+        // The listener must be requested after setContentView() attaches the root to the window.
+        content.post(content::requestApplyInsets);
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
@@ -1687,6 +1725,7 @@ public class MainActivity extends Activity implements LocationListener {
         if (mapView != null) mapView.onResume();
         if (token != null && !token.isEmpty()) {
             startStepCounter();
+            refreshLiveMetrics();
             if ("map".equals(currentTab) && checkLocationPermission()) loadLastLocation();
         }
     }
