@@ -1,5 +1,8 @@
 plugins { id 'com.android.application' }
 
+def ciRunNumber = System.getenv('GITHUB_RUN_NUMBER')
+def appVersionCode = ciRunNumber == null ? 5 : 4 + ciRunNumber.toInteger()
+
 android {
     namespace 'pl.afewmoresteps.app'
     compileSdk 35
@@ -8,18 +11,32 @@ android {
         applicationId 'pl.afewmoresteps.app'
         minSdk 26
         targetSdk 35
-        versionCode 4
-        versionName '2.0.0'
+        versionCode appVersionCode
+        versionName '2.1.0'
+    }
+
+    signingConfigs {
+        release {
+            def keyPath = System.getenv('AFMS_KEYSTORE_PATH')
+            if (keyPath != null && !keyPath.isEmpty()) {
+                storeFile file(keyPath)
+                storePassword System.getenv('AFMS_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('AFMS_KEY_ALIAS')
+                keyPassword System.getenv('AFMS_KEY_PASSWORD')
+            }
+        }
     }
 
     buildTypes {
         release {
+            signingConfig signingConfigs.release
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         debug { applicationIdSuffix '.debug' }
     }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
