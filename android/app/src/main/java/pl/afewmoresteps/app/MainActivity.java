@@ -607,7 +607,7 @@ public class MainActivity extends Activity implements LocationListener {
         addText(summary, "Podsumowanie", 17, WHITE, true);
         LinearLayout r1 = row();
         summary.addView(r1, fullWidth());
-        statsToday = metricBlock(r1, fmt(StepsStore.today(this)), "Dzisiaj");
+        statsToday = metricBlock(r1, fmt(currentTodaySteps()), "Dzisiaj");
         statsWeek = metricBlock(r1, "0", "Ostatnie 7 dni");
         statsMonth = metricBlock(r1, "0", "Ostatnie 30 dni");
         addGap(summary, 8);
@@ -643,7 +643,6 @@ public class MainActivity extends Activity implements LocationListener {
             for (int i = 0; i < Math.min(limit, 7); i++) {
                 Calendar c = Calendar.getInstance();
                 c.add(Calendar.DAY_OF_YEAR, -i);
-                String dateKey = new SimpleDateFormat("yyyyMMdd", Locale.US).format(c.getTime());
                 String isoDate = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(c.getTime());
                 long steps = stepsForIsoDate(isoDate);
                 if (steps == 0 && i > 0) continue;
@@ -678,7 +677,6 @@ public class MainActivity extends Activity implements LocationListener {
 
     private void updateStatsMetrics() {
         if (statsToday == null || statsWeek == null || statsMonth == null || statsTotal == null || statsRecord == null) return;
-        JSONObject today = activitySnapshot.optJSONObject("activity");
         long todaySteps = currentTodaySteps();
         long week = sumHistory(7), month = sumHistory(30);
         statsToday.setText(fmt(todaySteps));
@@ -726,12 +724,10 @@ public class MainActivity extends Activity implements LocationListener {
     }
 
     private long sumHistory(int days) {
-        JSONArray h = activitySnapshot.optJSONArray("history");
         long sum = 0;
         for (int day = 0; day < Math.min(days, 3650); day++) {
             Calendar c = Calendar.getInstance();
             c.add(Calendar.DAY_OF_YEAR, -day);
-            String key = new SimpleDateFormat("yyyyMMdd", Locale.US).format(c.getTime());
             String iso = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(c.getTime());
             sum += stepsForIsoDate(iso);
         }
