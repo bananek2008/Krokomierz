@@ -110,6 +110,7 @@ public class MainActivity extends Activity implements LocationListener {
     private TextView homeSensorStatus;
     private TextView mapRouteStatus;
     private TextView mapRouteButton;
+    private TextView statsToday;
     private TextView statsWeek;
     private TextView statsMonth;
     private TextView statsTotal;
@@ -610,6 +611,7 @@ public class MainActivity extends Activity implements LocationListener {
         addText(summary, "Podsumowanie", 17, WHITE, true);
         LinearLayout r1 = row();
         summary.addView(r1, fullWidth());
+        statsToday = metricBlock(r1, fmt(StepsStore.today(this)), "Dzisiaj");
         statsWeek = metricBlock(r1, "0", "Ostatnie 7 dni");
         statsMonth = metricBlock(r1, "0", "Ostatnie 30 dni");
         addGap(summary, 8);
@@ -671,8 +673,11 @@ public class MainActivity extends Activity implements LocationListener {
     }
 
     private void updateStatsMetrics() {
-        if (statsWeek == null || statsMonth == null || statsTotal == null || statsRecord == null) return;
+        if (statsToday == null || statsWeek == null || statsMonth == null || statsTotal == null || statsRecord == null) return;
+        JSONObject today = activitySnapshot.optJSONObject("activity");
+        long todaySteps = Math.max(StepsStore.today(this), today == null ? 0 : today.optLong("steps", 0));
         long week = sumHistory(7), month = sumHistory(30);
+        statsToday.setText(fmt(todaySteps));
         statsWeek.setText(fmt(week));
         statsMonth.setText(fmt(month));
         statsTotal.setText(fmt(Math.max(StepsStore.total(this), activitySnapshot.optLong("total_steps",0))));
@@ -986,6 +991,9 @@ public class MainActivity extends Activity implements LocationListener {
                 achievements = new JSONArray();
                 adminTrips = new JSONArray();
                 deviceSettings = new JSONObject();
+                stopService(new Intent(this, RouteTrackingService.class));
+                stopService(new Intent(this, StepCounterService.class));
+                handler.postDelayed(this::startStepCounter, 450);
             }
             activitySnapshot = new JSONObject();
             if (resetCodeInput != null) resetCodeInput.setText("");
@@ -1478,7 +1486,9 @@ public class MainActivity extends Activity implements LocationListener {
         }
         if (mapRouteStatus != null && isRouteActive()) {
             long distance = StepsStore.prefs(this).getLong("active_route_distance_m",0);
-            mapRouteStatus.setText(String.format(Locale.forLanguageTag("pl-PL"),"Trasa w toku · %.2f km",distance/1000.0));
+            long routeStart = StepsStore.prefs(this).getLong("active_route_start_steps", 0);
+            long routeSteps = Math.max(0, StepsStore.total(this) - routeStart);
+            mapRouteStatus.setText(String.format(Locale.forLanguageTag("pl-PL"),"Spacer w toku · %.2f km · %s kroków",distance/1000.0,fmt(routeSteps)));
             if (mapRouteButton != null) mapRouteButton.setText("Zakończ spacer");
         }
     }
