@@ -1,0 +1,32 @@
+name: Inspect native sources
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract archived native project and print sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d bootstrap/afms-native-source.zip.b64 > /tmp/afms-source.zip
+          mkdir -p /tmp/afms-source
+          unzip -q /tmp/afms-source.zip -d /tmp/afms-source
+          echo "=== FILES ==="
+          find /tmp/afms-source -maxdepth 12 -type f | sort
+          for f in /tmp/afms-source/android/app/src/main/java/pl/afewmoresteps/app/MainActivity.java /tmp/afms-source/android/app/src/main/java/pl/afewmoresteps/app/StepCounterService.java /tmp/afms-source/android/app/src/main/java/pl/afewmoresteps/app/StepsStore.java /tmp/afms-source/android/app/src/main/java/pl/afewmoresteps/app/NativeApi.java /tmp/afms-source/android/app/src/main/java/pl/afewmoresteps/app/SyncWorker.java /tmp/afms-source/android/app/src/main/AndroidManifest.xml /tmp/afms-source/android/app/build.gradle /tmp/afms-source/android/build.gradle
+          do
+            if [ -f "$f" ]; then
+              echo
+              echo "===== $f ====="
+              cat "$f"
+            fi
+          done
