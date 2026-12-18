@@ -42,6 +42,7 @@ public class StepCounterService extends Service implements SensorEventListener {
     private long lastCounterValue = -1;
     private long lastDetectorStepNs = 0;
     private long lastUploadAt = 0;
+    private long lastNotificationUpdateAt = 0;
 
     // Filtered accelerometer fallback state.
     private float gravityX, gravityY, gravityZ;
@@ -128,7 +129,7 @@ public class StepCounterService extends Service implements SensorEventListener {
                 lastDetectorStepNs = timestamp;
                 StepsStore.add(this, 1);
                 publishStepUpdate();
-                updateNotification();
+                updateNotificationThrottled();
                 maybeSync(false);
             }
             return;
@@ -163,7 +164,7 @@ public class StepCounterService extends Service implements SensorEventListener {
         if (delta > 0 && delta <= 250) {
             StepsStore.add(this, delta);
             publishStepUpdate();
-            updateNotification();
+            updateNotificationThrottled();
             maybeSync(false);
         }
     }
@@ -249,7 +250,7 @@ public class StepCounterService extends Service implements SensorEventListener {
             if (consistentIntervals >= 2) {
                 StepsStore.add(this, 1);
                 publishStepUpdate();
-                updateNotification();
+                updateNotificationThrottled();
                 maybeSync(false);
             }
         } else {
@@ -308,7 +309,16 @@ public class StepCounterService extends Service implements SensorEventListener {
                 .build();
     }
 
+    private void updateNotificationThrottled() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastNotificationUpdateAt >= 5000) {
+            lastNotificationUpdateAt = now;
+            updateNotification();
+        }
+    }
+
     private void updateNotification() {
+        lastNotificationUpdateAt = SystemClock.elapsedRealtime();
         NotificationManager manager = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
         if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
     }
