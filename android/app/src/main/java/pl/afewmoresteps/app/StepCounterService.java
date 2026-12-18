@@ -127,6 +127,7 @@ public class StepCounterService extends Service implements SensorEventListener {
             if (lastDetectorStepNs == 0 || timestamp - lastDetectorStepNs >= MIN_STEP_GAP_MS * 1_000_000L) {
                 lastDetectorStepNs = timestamp;
                 StepsStore.add(this, 1);
+                publishStepUpdate();
                 updateNotification();
                 maybeSync(false);
             }
@@ -161,6 +162,7 @@ public class StepCounterService extends Service implements SensorEventListener {
         // Counter events may be batched. Reject impossible jumps rather than inflating totals.
         if (delta > 0 && delta <= 250) {
             StepsStore.add(this, delta);
+            publishStepUpdate();
             updateNotification();
             maybeSync(false);
         }
@@ -246,6 +248,7 @@ public class StepCounterService extends Service implements SensorEventListener {
             // Require at least two consecutive, walking-like cycles before counting.
             if (consistentIntervals >= 2) {
                 StepsStore.add(this, 1);
+                publishStepUpdate();
                 updateNotification();
                 maybeSync(false);
             }
@@ -259,6 +262,12 @@ public class StepCounterService extends Service implements SensorEventListener {
             lastPeakGravityX = gravityX; lastPeakGravityY = gravityY; lastPeakGravityZ = gravityZ;
             lastPeakHadGravity = true;
         }
+    }
+
+    private void publishStepUpdate() {
+        Intent update = new Intent(MainActivity.ACTION_STEPS_UPDATED);
+        update.setPackage(getPackageName());
+        sendBroadcast(update);
     }
 
     private void maybeSync(boolean force) {
