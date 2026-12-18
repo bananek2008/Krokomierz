@@ -21,7 +21,7 @@ jobs:
   compile:
     runs-on: ubuntu-latest
     outputs:
-      signing_ready: \${{ steps.signing.outputs.ready }}
+      signing_ready: ${{ steps.signing.outputs.ready }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -53,10 +53,10 @@ jobs:
       - name: Check whether the original release key is configured
         id: signing
         env:
-          AFMS_KEYSTORE_BASE64: \${{ secrets.AFMS_KEYSTORE_BASE64 }}
-          AFMS_KEYSTORE_PASSWORD: \${{ secrets.AFMS_KEYSTORE_PASSWORD }}
-          AFMS_KEY_ALIAS: \${{ secrets.AFMS_KEY_ALIAS }}
-          AFMS_KEY_PASSWORD: \${{ secrets.AFMS_KEY_PASSWORD }}
+          AFMS_KEYSTORE_BASE64: ${{ secrets.AFMS_KEYSTORE_BASE64 }}
+          AFMS_KEYSTORE_PASSWORD: ${{ secrets.AFMS_KEYSTORE_PASSWORD }}
+          AFMS_KEY_ALIAS: ${{ secrets.AFMS_KEY_ALIAS }}
+          AFMS_KEY_PASSWORD: ${{ secrets.AFMS_KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
@@ -80,20 +80,30 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/build-tools/35.0.0" >> "$GITHUB_PATH"
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
       - name: Restore original APK signing key
         env:
-          AFMS_KEYSTORE_BASE64: \${{ secrets.AFMS_KEYSTORE_BASE64 }}
-          AFMS_KEYSTORE_PASSWORD: \${{ secrets.AFMS_KEYSTORE_PASSWORD }}
-          AFMS_KEY_ALIAS: \${{ secrets.AFMS_KEY_ALIAS }}
-          AFMS_KEY_PASSWORD: \${{ secrets.AFMS_KEY_PASSWORD }}
+          AFMS_KEYSTORE_BASE64: ${{ secrets.AFMS_KEYSTORE_BASE64 }}
+          AFMS_KEYSTORE_PASSWORD: ${{ secrets.AFMS_KEYSTORE_PASSWORD }}
+          AFMS_KEY_ALIAS: ${{ secrets.AFMS_KEY_ALIAS }}
+          AFMS_KEY_PASSWORD: ${{ secrets.AFMS_KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
@@ -128,12 +138,12 @@ jobs:
       - name: Publish APK and source archive
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: afms-android-build-\${{ github.run_number }}
-          name: A Few More Steps Android 2.1.0 — build \${{ github.run_number }}
+          tag_name: afms-android-build-${{ github.run_number }}
+          name: A Few More Steps Android 2.1.0 — build ${{ github.run_number }}
           files: |
             release/AFewMoreSteps.apk
             release/Krokomierz-source.zip
           generate_release_notes: true
           make_latest: true
         env:
-          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
