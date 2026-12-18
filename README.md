@@ -15,7 +15,7 @@ Natywna aplikacja Android o identyfikatorze pakietu `pl.afewmoresteps.app`. Proj
 
 Interfejs ma trzy tryby: dzienny, wszystkie kroki i całe konto. W każdym przypadku aplikacja wymaga kodu administratora i dodatkowego potwierdzenia. Kod jest sprawdzany po stronie serwera, a sesja i rola administratora nie są usuwane.
 
-Kod backendu znajduje się w `backend/afmsreset/`. Funkcję Neon trzeba wdrożyć jako `afmsreset` na tym samym projekcie i gałęzi bazy AFMS. Wymagana zmienna funkcji: `AFMS_RESET_CODE_SHA256` (SHA-256 kodu administratora). Bez wdrożonej funkcji resetów operacja w aplikacji nie zostanie wykonana.
+Kod backendu znajduje się w `backend/afmsreset/`. Funkcję Neon trzeba wdrożyć jako `afmsreset` na tym samym projekcie i gałęzi bazy AFMS. Wymagana zmienna funkcji: `AFMS_RESET_CODE`. Bez wdrożonej funkcji resetów operacja w aplikacji nie zostanie wykonana.
 
 ## Pobieranie APK
 
