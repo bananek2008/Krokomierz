@@ -44,7 +44,7 @@ public final class StepsStore {
         long best = 0;
         String bestDate = null;
         for (Map.Entry<String, ?> entry : p.getAll().entrySet()) {
-            if (!entry.getKey().startsWith("day_") || !(entry.getValue() instanceof Long)) continue;
+            if (!entry.getKey().startsWith("day_") || entry.getKey().equals(key) || !(entry.getValue() instanceof Long)) continue;
             long value = (Long) entry.getValue();
             if (value > best) {
                 best = value;
