@@ -5,15 +5,18 @@ import android.content.SharedPreferences;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.Map;
 
 public final class StepsStore {
     private static final String FILE = "afms_steps";
     private StepsStore() {}
+
     public static SharedPreferences prefs(Context c) { return c.getSharedPreferences(FILE, Context.MODE_PRIVATE); }
     public static String todayKey() { return new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date()); }
     public static long today(Context c) { return prefs(c).getLong("day_" + todayKey(), 0); }
     public static long total(Context c) { return prefs(c).getLong("lifetime", 0); }
     public static long record(Context c) { return prefs(c).getLong("record", 0); }
+
     public static void add(Context c, long delta) {
         if (delta <= 0) return;
         SharedPreferences p = prefs(c);
@@ -23,13 +26,78 @@ public final class StepsStore {
         long oldRecord = p.getLong("record", 0);
         long record = Math.max(oldRecord, day);
         SharedPreferences.Editor edit = p.edit()
-                .putLong(key, day).putLong("lifetime", total).putLong("record", record)
+                .putLong(key, day)
+                .putLong("lifetime", total)
+                .putLong("record", record)
                 .putString("last_step_at", String.valueOf(System.currentTimeMillis()));
         if (day > oldRecord) {
             edit.putString("record_date", new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()));
         }
         edit.apply();
     }
+
+    public static void resetToday(Context c) {
+        SharedPreferences p = prefs(c);
+        String key = "day_" + todayKey();
+        long previousToday = p.getLong(key, 0);
+        long newTotal = Math.max(0, p.getLong("lifetime", 0) - previousToday);
+        long best = 0;
+        String bestDate = null;
+        for (Map.Entry<String, ?> entry : p.getAll().entrySet()) {
+            if (!entry.getKey().startsWith("day_") || !(entry.getValue() instanceof Long)) continue;
+            long value = (Long) entry.getValue();
+            if (value > best) {
+                best = value;
+                bestDate = entry.getKey().substring(4);
+            }
+        }
+        SharedPreferences.Editor edit = p.edit()
+                .remove(key)
+                .putLong("lifetime", newTotal)
+                .putLong("record", best);
+        if (bestDate != null) {
+            try {
+                String iso = bestDate.substring(0,4) + "-" + bestDate.substring(4,6) + "-" + bestDate.substring(6,8);
+                edit.putString("record_date", iso);
+            } catch (Exception ignored) { edit.remove("record_date"); }
+        } else {
+            edit.remove("record_date");
+        }
+        edit.apply();
+    }
+
+    public static void resetAllSteps(Context c) {
+        SharedPreferences p = prefs(c);
+        SharedPreferences.Editor edit = p.edit();
+        for (String key : p.getAll().keySet()) {
+            if (key.startsWith("day_")) edit.remove(key);
+        }
+        edit.putLong("lifetime", 0)
+                .putLong("record", 0)
+                .remove("record_date")
+                .apply();
+    }
+
+    public static void resetAccountData(Context c) {
+        resetAllSteps(c);
+        prefs(c).edit()
+                .remove("cached_activity")
+                .remove("cached_cities")
+                .remove("cached_diary")
+                .remove("cached_places")
+                .remove("cached_routes")
+                .remove("cached_achievements")
+                .remove("cached_settings")
+                .putFloat("stride_cm", 72f)
+                .putFloat("weight_kg", 70f)
+                .remove("active_route_id")
+                .remove("active_route_distance_m")
+                .remove("active_route_steps")
+                .putBoolean("sensor_ready", false)
+                .putString("sensor_mode", "unavailable")
+                .apply();
+    }
+
     public static long stepsForDate(Context c, String key) { return prefs(c).getLong("day_" + key, 0); }
     public static double strideCm(Context c) { return prefs(c).getFloat("stride_cm", 72f); }
     public static double weightKg(Context c) { return prefs(c).getFloat("weight_kg", 70f); }
