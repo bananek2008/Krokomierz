@@ -15,11 +15,13 @@ Natywna aplikacja Android. Główny identyfikator pakietu: `pl.afewmoresteps.app
 
 Workflow: `.github/workflows/android.yml`.
 
-- Każde uruchomienie kompiluje wariant Debug i publikuje instalacyjny plik **Krokomierz-Preview-APK** w sekcji Artifacts danego uruchomienia GitHub Actions.
+- Każde uruchomienie kompiluje wariant Debug, publikuje instalacyjny plik **Krokomierz-Preview-APK** w Artifacts i tworzy GitHub Pre-release z APK oraz ZIP-em pełnych źródeł.
 - Wariant Preview ma identyfikator `pl.afewmoresteps.app.preview` i nazwę „A Few More Steps Preview”. Można go zainstalować obok dotychczasowej aplikacji. To wersja testowa, a nie aktualizacja obecnej instalacji.
 - Wariant Release zachowuje identyfikator `pl.afewmoresteps.app` i trafia do GitHub Releases wyłącznie wtedy, gdy jest dostępny oryginalny klucz podpisujący.
 
-Uruchomienia: https://github.com/bananek2008/Krokomierz/actions
+Wydania i pobieranie APK: https://github.com/bananek2008/Krokomierz/releases
+
+Uruchomienia i logi kompilacji: https://github.com/bananek2008/Krokomierz/actions
 
 ## Zgodność aktualizacji z poprzednią aplikacją
 
