@@ -13,6 +13,7 @@ android {
         targetSdk 35
         versionCode appVersionCode
         versionName '2.1.0'
+        manifestPlaceholders = [appLabel: 'A Few More Steps 🌍']
     }
 
     signingConfigs {
@@ -34,7 +35,10 @@ android {
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
-        debug { applicationIdSuffix '.debug' }
+        debug {
+            applicationIdSuffix '.preview'
+            manifestPlaceholders = [appLabel: 'A Few More Steps Preview']
+        }
     }
 
     compileOptions {
