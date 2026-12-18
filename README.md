@@ -6,7 +6,9 @@ Natywna aplikacja Android. Główny identyfikator pakietu: `pl.afewmoresteps.app
 
 - krokomierz działający w tle z czujnikiem systemowym i filtrowanym trybem zapasowym;
 - natychmiastowe przekazywanie zaakceptowanych kroków do otwartej aplikacji;
+- płynne odświeżanie wyniku na ekranie głównym i w statystykach bez czekania na synchronizację;
 - dzienny wynik, suma, rekord, dystans, kalorie, aktywny czas, statystyki i wykres;
+- dopasowanie interfejsu do bezpiecznego obszaru Androida (pasek stanu, wycięcia i nawigacja);
 - mapa, zapisane miejsca, rejestrowanie tras, dziennik i osiągnięcia;
 - rejestracja i logowanie e-mail/hasło;
 - panel administratora.
@@ -15,7 +17,7 @@ Natywna aplikacja Android. Główny identyfikator pakietu: `pl.afewmoresteps.app
 
 Workflow: `.github/workflows/android.yml`.
 
-- Każde uruchomienie kompiluje wariant Debug, publikuje instalacyjny plik **Krokomierz-Preview-APK** w Artifacts i tworzy GitHub Pre-release z APK oraz ZIP-em pełnych źródeł.
+- Każde uruchomienie kompiluje wariant Debug, publikuje instalacyjny plik **Krokomierz-Preview-APK** w Artifacts i tworzy GitHub Pre-release z APK oraz ZIP-em całego repozytorium (z katalogiem `.github`, dokumentacją, Androidem i backendem).
 - Wariant Preview ma identyfikator `pl.afewmoresteps.app.preview` i nazwę „A Few More Steps Preview”. Można go zainstalować obok dotychczasowej aplikacji. To wersja testowa, a nie aktualizacja obecnej instalacji.
 - Wariant Release zachowuje identyfikator `pl.afewmoresteps.app` i trafia do GitHub Releases wyłącznie wtedy, gdy jest dostępny oryginalny klucz podpisujący.
 
@@ -43,7 +45,7 @@ Klucza prywatnego ani haseł nie wolno umieszczać w publicznym repozytorium.
 
 Interfejs zawiera trzy tryby: dzienny reset kroków, reset wszystkich kroków oraz reset całego konta bez usuwania konta, sesji ani roli administratora. Każda operacja wymaga kodu i dodatkowego potwierdzenia.
 
-Kod backendu znajduje się w `backend/afmsreset/`. Aby reset działał, trzeba wdrożyć funkcję Neon o slugu `afmsreset` na projekcie i gałęzi bazy AFMS oraz ustawić jej tajną zmienną środowiskową `AFMS_RESET_CODE`. Nie dodawaj kodu resetu do tego repozytorium. Dopóki funkcja nie jest wdrożona, opcje resetu nie wykonają operacji na serwerze.
+Kod backendu znajduje się w `backend/afmsreset/`. Funkcja Neon `afmsreset` jest wdrożona na gałęzi produkcyjnej, a kod administratora jest zapisany jako tajna zmienna `AFMS_RESET_CODE` po stronie Neon — nie znajduje się w repozytorium ani w APK. Reset wymaga aktywnej sesji administratora, podania kodu i dodatkowego potwierdzenia. Operacja całego konta usuwa dane użytkownika, ale nie usuwa rekordu konta, sesji ani roli administratora.
 
 ## Struktura
 
