@@ -4,10 +4,13 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.BroadcastReceiver;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.location.Location;
@@ -19,10 +22,12 @@ import android.os.Handler;
 import android.os.Looper;
 import android.preference.PreferenceManager;
 import android.text.InputType;
+import android.text.method.PasswordTransformationMethod;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -64,6 +69,7 @@ public class MainActivity extends Activity implements LocationListener {
     private static final int REQ_ACTIVITY = 8101;
     private static final int REQ_LOCATION = 8102;
     private static final int REQ_NOTIFICATIONS = 8103;
+    public static final String ACTION_STEPS_UPDATED = "pl.afewmoresteps.app.ACTION_STEPS_UPDATED";
 
     private static final int BG = Color.rgb(8, 20, 29);
     private static final int SURFACE = Color.rgb(16, 35, 47);
@@ -119,6 +125,7 @@ public class MainActivity extends Activity implements LocationListener {
     private EditText tripCityInput;
     private EditText tripCountryInput;
     private EditText tripTargetInput;
+    private EditText resetCodeInput;
     private Switch lowPowerSwitch;
     private Switch notificationsSwitch;
 
@@ -132,6 +139,16 @@ public class MainActivity extends Activity implements LocationListener {
     private boolean firstLocationZoom = true;
     private final List<GeoPoint> visibleRoute = new ArrayList<>();
     private Polyline routeLine;
+    private StepBarChart stepChart;
+    private boolean stepsReceiverRegistered = false;
+
+    private final BroadcastReceiver stepsReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            updateHomeMetrics();
+            if ("stats".equals(currentTab)) updateStatsMetrics();
+            if (stepChart != null) stepChart.invalidate();
+        }
+    };
 
     private final Runnable liveUpdater = new Runnable() {
         @Override public void run() {
@@ -139,7 +156,7 @@ public class MainActivity extends Activity implements LocationListener {
                 updateHomeMetrics();
                 if ("stats".equals(currentTab)) updateStatsMetrics();
             }
-            handler.postDelayed(this, 1600);
+            handler.postDelayed(this, 900);
         }
     };
 
@@ -149,6 +166,7 @@ public class MainActivity extends Activity implements LocationListener {
         window.setStatusBarColor(BG);
         window.setNavigationBarColor(Color.rgb(7, 17, 25));
         window.getDecorView().setSystemUiVisibility(0);
+        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false);
         if (Build.VERSION.SDK_INT >= 29) {
             window.setNavigationBarContrastEnforced(false);
             window.setStatusBarContrastEnforced(false);
@@ -185,6 +203,7 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
         sp.topMargin = dp(8);
         box.addView(status, sp);
+        applySafeInsets(box);
         setContentView(box);
     }
 
@@ -248,6 +267,7 @@ public class MainActivity extends Activity implements LocationListener {
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(BG);
         scroll.addView(page);
+        applySafeInsets(scroll);
         setContentView(scroll);
 
         ImageView logo = new ImageView(this);
@@ -415,7 +435,8 @@ public class MainActivity extends Activity implements LocationListener {
         bottomNav.setGravity(Gravity.CENTER);
         bottomNav.setPadding(dp(7), dp(6), dp(7), dp(7));
         bottomNav.setBackground(drawable(Color.rgb(7,17,25), Color.rgb(33,58,66), 0, 0));
-        root.addView(bottomNav, new LinearLayout.LayoutParams(-1, dp(76)));
+        root.addView(bottomNav, new LinearLayout.LayoutParams(-1, dp(70)));
+        applySafeInsets(root);
         setContentView(root);
         populateBottomNav();
         showTab("home");
@@ -449,6 +470,7 @@ public class MainActivity extends Activity implements LocationListener {
     private void showTab(String tab) {
         if (contentFrame == null) return;
         currentTab = tab;
+        if (!"stats".equals(tab)) stepChart = null;
         populateBottomNav();
         View screen;
         switch (tab) {
@@ -471,7 +493,7 @@ public class MainActivity extends Activity implements LocationListener {
         scroll.setBackgroundColor(BG);
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(16), dp(18), dp(16), dp(22));
+        body.setPadding(dp(16), dp(13), dp(16), dp(16));
         scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
         scroll.setTag(body);
         return scroll;
@@ -602,7 +624,8 @@ public class MainActivity extends Activity implements LocationListener {
         addText(chartCard, "Ostatnie 7 dni", 16, WHITE, true);
         addText(chartCard, "Liczba kroków zarejestrowanych każdego dnia.", 11, MUTED, false);
         addGap(chartCard, 10);
-        chartCard.addView(new StepBarChart(this), new LinearLayout.LayoutParams(-1, dp(170)));
+        stepChart = new StepBarChart(this);
+        chartCard.addView(stepChart, new LinearLayout.LayoutParams(-1, dp(170)));
         addGap(body, 14);
         LinearLayout historyCard = card();
         body.addView(historyCard, fullWidth());
@@ -890,6 +913,88 @@ public class MainActivity extends Activity implements LocationListener {
         create.setOnClickListener(v -> createTrip());
         addGap(admin, 12);
         addAdminTrips(admin);
+        buildAdminResetPanel(parent);
+    }
+
+    private void buildAdminResetPanel(LinearLayout parent) {
+        LinearLayout reset = card();
+        parent.addView(reset, fullWidth());
+        addText(reset, "Reset danych", 15, WHITE, true);
+        addText(reset, "Wpisz kod administratora, a następnie wybierz zakres resetu.", 11, MUTED, false);
+        addGap(reset, 8);
+        resetCodeInput = field("8-cyfrowy kod administratora", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        resetCodeInput.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        reset.addView(resetCodeInput, fullWidth());
+        addGap(reset, 8);
+        TextView daily = actionButton("Reset tylko dzisiejszych kroków", false);
+        reset.addView(daily, fullWidth());
+        daily.setOnClickListener(v -> requestAdminReset("daily"));
+        addGap(reset, 7);
+        TextView all = actionButton("Reset wszystkich kroków", false);
+        reset.addView(all, fullWidth());
+        all.setOnClickListener(v -> requestAdminReset("all"));
+        addGap(reset, 7);
+        TextView account = actionButton("Reset całego konta", false);
+        account.setTextColor(ORANGE);
+        reset.addView(account, fullWidth());
+        account.setOnClickListener(v -> requestAdminReset("account"));
+    }
+
+    private void requestAdminReset(String mode) {
+        if (!isAdmin()) { toast("Brak uprawnień administratora."); return; }
+        String code = resetCodeInput == null ? "" : resetCodeInput.getText().toString().trim();
+        if (!code.matches("[0-9]{8}")) { toast("Wpisz 8-cyfrowy kod administratora."); return; }
+        String title;
+        String message;
+        if ("daily".equals(mode)) {
+            title = "Zresetować dzisiejsze kroki?";
+            message = "Dzisiejszy wynik, dystans, kalorie i aktywny czas zostaną wyzerowane. Pozostała historia zostanie zachowana.";
+        } else if ("all".equals(mode)) {
+            title = "Zresetować wszystkie kroki?";
+            message = "Historia kroków, suma, rekord i liczba kroków na zapisanych trasach zostaną wyzerowane. Dziennik, mapa i konto pozostaną.";
+        } else {
+            title = "Zresetować całe konto?";
+            message = "Zostaną wyczyszczone statystyki, trasy, odwiedzone miasta, wpisy dziennika, zapisane miejsca, osiągnięcia i wyprawy. Konto, logowanie i uprawnienia administratora pozostaną.";
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(message)
+                .setNegativeButton("Anuluj", null)
+                .setPositiveButton("Potwierdź reset", (dialog, which) -> executeAdminReset(mode, code))
+                .show();
+    }
+
+    private void executeAdminReset(String mode, String code) {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("mode", mode);
+            body.put("code", code);
+            body.put("date", new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()));
+        } catch (Exception ignored) { }
+        request(() -> NativeApi.requestAt(NativeApi.RESET_URL, "/v1/admin/reset-steps", "POST", body, token), result -> {
+            if ("daily".equals(mode)) {
+                StepsStore.resetToday(this);
+            } else if ("all".equals(mode)) {
+                StepsStore.resetAllSteps(this);
+                StepsStore.prefs(this).edit().remove("cached_activity").apply();
+            } else {
+                StepsStore.resetAccountData(this);
+                cities = new JSONArray();
+                diaryEntries = new JSONArray();
+                savedPlaces = new JSONArray();
+                walkingRoutes = new JSONArray();
+                achievements = new JSONArray();
+                adminTrips = new JSONArray();
+                deviceSettings = new JSONObject();
+            }
+            activitySnapshot = new JSONObject();
+            if (resetCodeInput != null) resetCodeInput.setText("");
+            updateHomeMetrics();
+            updateStatsMetrics();
+            if (stepChart != null) stepChart.invalidate();
+            toast("Reset został wykonany.");
+            loadAllData();
+        }, this::toast);
     }
 
     private void addAchievements(LinearLayout parent) {
@@ -1508,6 +1613,33 @@ public class MainActivity extends Activity implements LocationListener {
         Toast.makeText(this,message,Toast.LENGTH_LONG).show();
     }
 
+    private void registerStepsReceiver() {
+        if (stepsReceiverRegistered) return;
+        IntentFilter filter = new IntentFilter(ACTION_STEPS_UPDATED);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(stepsReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(stepsReceiver, filter);
+        }
+        stepsReceiverRegistered = true;
+    }
+
+    private void unregisterStepsReceiver() {
+        if (!stepsReceiverRegistered) return;
+        try { unregisterReceiver(stepsReceiver); } catch (Exception ignored) { }
+        stepsReceiverRegistered = false;
+    }
+
+    private void applySafeInsets(View content) {
+        if (Build.VERSION.SDK_INT < 30) return;
+        content.setOnApplyWindowInsetsListener((view, insets) -> {
+            Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+            view.setPadding(view.getPaddingLeft(), bars.top, view.getPaddingRight(), bars.bottom);
+            return insets;
+        });
+        content.requestApplyInsets();
+    }
+
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode,permissions,results);
         if (requestCode == REQ_ACTIVITY) {
@@ -1528,6 +1660,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override protected void onResume() {
         super.onResume();
+        registerStepsReceiver();
         if (mapView != null) mapView.onResume();
         if (token != null && !token.isEmpty()) {
             startStepCounter();
@@ -1536,6 +1669,7 @@ public class MainActivity extends Activity implements LocationListener {
     }
 
     @Override protected void onPause() {
+        unregisterStepsReceiver();
         if (mapView != null) mapView.onPause();
         super.onPause();
     }
