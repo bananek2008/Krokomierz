@@ -1,32 +1,41 @@
-name: Inspect native sources
+name: Import native Android sources
 
 on:
   push:
     branches: [main]
+    paths:
+      - "bootstrap/**"
+      - ".github/workflows/inspect-native.yml"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  inspect:
+  import:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract archived native project and print sources
+      - name: Restore complete Android project from source archive
         shell: bash
         run: |
           set -euo pipefail
           base64 -d bootstrap/afms-native-source.zip.b64 > /tmp/afms-source.zip
           mkdir -p /tmp/afms-source
           unzip -q /tmp/afms-source.zip -d /tmp/afms-source
-          echo "=== FILES ==="
-          find /tmp/afms-source -maxdepth 12 -type f | sort
-          for f in /tmp/afms-source/android/app/src/main/java/pl/afewmoresteps/app/MainActivity.java /tmp/afms-source/android/app/src/main/java/pl/afewmoresteps/app/StepCounterService.java /tmp/afms-source/android/app/src/main/java/pl/afewmoresteps/app/StepsStore.java /tmp/afms-source/android/app/src/main/java/pl/afewmoresteps/app/NativeApi.java /tmp/afms-source/android/app/src/main/java/pl/afewmoresteps/app/SyncWorker.java /tmp/afms-source/android/app/src/main/AndroidManifest.xml /tmp/afms-source/android/app/build.gradle /tmp/afms-source/android/build.gradle
-          do
-            if [ -f "$f" ]; then
-              echo
-              echo "===== $f ====="
-              cat "$f"
-            fi
-          done
+          test -f /tmp/afms-source/android/app/src/main/java/pl/afewmoresteps/app/MainActivity.java
+          rm -rf android
+          cp -a /tmp/afms-source/android ./android
+          mkdir -p docs
+          cp /tmp/afms-source/README-native.md docs/README-native.md
+          echo "Imported source files:"
+          find android -type f | sort
+      - name: Commit recovered Android source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android docs/README-native.md
+          git commit -m "Import complete native Android source project"
+          git push
