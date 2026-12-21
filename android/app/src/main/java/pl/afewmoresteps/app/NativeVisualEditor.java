@@ -52,12 +52,13 @@ import java.util.function.Consumer;
 public final class NativeVisualEditor {
     public static final int REQUEST_IMAGE = 9314;
 
-    private static final int BG = Color.rgb(9, 17, 26);
-    private static final int SURFACE = Color.rgb(18, 30, 42);
-    private static final int SURFACE_ALT = Color.rgb(24, 42, 55);
-    private static final int WHITE = Color.WHITE;
-    private static final int MUTED = Color.rgb(161, 180, 191);
-    private static final int ACCENT = Color.rgb(68, 220, 191);
+    // Match BrawlDaily's native editor palette while keeping the Krokomierz content theme independent.
+    private static final int BG = Color.rgb(11, 8, 19);
+    private static final int SURFACE = Color.rgb(24, 19, 34);
+    private static final int SURFACE_ALT = Color.rgb(34, 27, 46);
+    private static final int WHITE = Color.rgb(249, 246, 255);
+    private static final int MUTED = Color.rgb(174, 166, 190);
+    private static final int ACCENT = Color.rgb(255, 200, 61);
     private static final String[] PATHS = {
             "/native-home", "/native-stats", "/native-map", "/native-diary", "/native-more"
     };
@@ -383,7 +384,8 @@ public final class NativeVisualEditor {
             JSONObject previewConfig = new JSONObject(item.toString());
             previewConfig.remove("hidden");
             applyView(view, previewConfig, activity);
-            view.setAlpha(item.optBoolean("hidden") ? 0.35f : 1f);
+            float opacity = parseOpacity(item.optJSONObject("style"));
+            view.setAlpha(item.optBoolean("hidden") ? opacity * 0.35f : opacity);
         } catch (Exception ignored) { }
     }
 
