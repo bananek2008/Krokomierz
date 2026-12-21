@@ -8,6 +8,13 @@ on:
       - "backend/**"
       - "README.md"
       - ".github/workflows/android.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "backend/**"
+      - "README.md"
+      - ".github/workflows/android.yml"
   workflow_dispatch:
 
 permissions:
@@ -25,8 +32,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Validate reset backend syntax
-        run: node --check backend/afmsreset/index.js
+      - name: Validate backend syntax
+        run: |
+          node --check backend/afmsreset/index.js
+          node --check backend/afmsui/index.js
       - name: Set up Java 17
         uses: actions/setup-java@v5
         with:
@@ -50,8 +59,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Compile debug variant
-        run: gradle -p android --no-daemon clean :app:assembleDebug
+      - name: Run unit tests and compile debug variant
+        run: gradle -p android --no-daemon clean :app:testDebugUnitTest :app:assembleDebug
       - name: Upload installable preview APK
         uses: actions/upload-artifact@v4
         with:
@@ -80,6 +89,7 @@ jobs:
 
   preview-release:
     needs: compile
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -99,7 +109,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: preview-${{ github.run_number }}
-          name: Krokomierz — A Few More Steps 2.1.0 — Preview build ${{ github.run_number }}
+          name: Krokomierz — A Few More Steps 2.2.0 — Preview build ${{ github.run_number }}
           prerelease: true
           make_latest: false
           generate_release_notes: true
@@ -111,7 +121,7 @@ jobs:
 
   release:
     needs: compile
-    if: needs.compile.outputs.signing_ready == 'true'
+    if: needs.compile.outputs.signing_ready == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -166,7 +176,7 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee /tmp/afms-signature.txt
           "$AAPT" dump badging "$APK" | grep -q "package: name='pl.afewmoresteps.app'"
-          "$AAPT" dump badging "$APK" | grep -q "versionName='2.1.0'"
+          "$AAPT" dump badging "$APK" | grep -q "versionName='2.2.0'"
           grep -iq "f7f675d1e21b145aa9cabdb3f58678f934bb534b578285e5a99b727c05e196c8" /tmp/afms-signature.txt || {
             echo "::error::Signing certificate differs from the original A Few More Steps certificate. Release blocked to prevent an incompatible update."
             exit 1
@@ -180,7 +190,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: afms-android-build-${{ github.run_number }}
-          name: A Few More Steps Android 2.1.0 — build ${{ github.run_number }}
+          name: A Few More Steps Android 2.2.0 — build ${{ github.run_number }}
           files: |
             release/AFewMoreSteps.apk
             release/Krokomierz-source.zip
