@@ -725,8 +725,6 @@ public final class NativeVisualEditor {
     }
     private void save(boolean closeAfter) { save(closeAfter, null); }
 
-    public JSONObject documentFor(String targetPath) { return null; }
-
     public static void applyView(View view, JSONObject item, Activity context) {
         if (view == null || item == null) return;
         view.setVisibility(item.optBoolean("hidden") ? View.GONE : View.VISIBLE);
@@ -893,7 +891,6 @@ public final class NativeVisualEditor {
     private int dp(float v) { return dpStatic(activity, v); }
     private static int dpStatic(Activity context, float v) { return Math.round(v * context.getResources().getDisplayMetrics().density); }
     private float getDensity() { return activity.getResources().getDisplayMetrics().density; }
-    private int clamp(int value, int min, int max) { return Math.max(min, Math.min(max, value)); }
     private static int clamp(int value, int min, int max) { return Math.max(min, Math.min(max, value)); }
     private void toast(String message) { android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_LONG).show(); }
     private String safeMessage(Exception error) { return error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage(); }
