@@ -8,6 +8,13 @@ on:
       - "backend/**"
       - "README.md"
       - ".github/workflows/android.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "backend/**"
+      - "README.md"
+      - ".github/workflows/android.yml"
   workflow_dispatch:
 
 permissions:
