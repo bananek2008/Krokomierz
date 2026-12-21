@@ -177,16 +177,18 @@ public final class NativeVisualEditor {
     private void seedTargetElements(JSONObject target, String page) {
         String[] ids;
         if ("/native-home".equals(page)) {
-            ids = new String[]{"home.title","home.subtitle","home.steps","home.stepsLabel","home.sensorStatus",
-                    "home.distance","home.calories","home.minutes","home.total","home.record","home.quickTitle","home.quickDescription"};
+            ids = new String[]{"home.title","home.subtitle","home.logo","home.heroLabel","home.steps","home.stepsLabel","home.sensorStatus",
+                    "home.distance","home.distance.label","home.distance.card","home.calories","home.calories.label","home.calories.card",
+                    "home.minutes","home.minutes.label","home.minutes.card","home.total","home.totalLabel","home.totalDescription",
+                    "home.record","home.recordLabel","home.recordDescription","home.quickTitle","home.quickDescription","home.statsButton","home.mapButton"};
         } else if ("/native-stats".equals(page)) {
-            ids = new String[]{"stats.title","stats.subtitle","stats.summary","stats.week","stats.month","stats.total","stats.record"};
+            ids = new String[]{"stats.title","stats.subtitle","stats.logo","stats.summary","stats.today","stats.week","stats.month","stats.total","stats.record"};
         } else if ("/native-map".equals(page)) {
-            ids = new String[]{"map.title","map.subtitle","map.routeButton","map.routeStatus"};
+            ids = new String[]{"map.title","map.subtitle","map.logo","map.routeButton","map.routeStatus"};
         } else if ("/native-diary".equals(page)) {
-            ids = new String[]{"diary.title","diary.subtitle","diary.saveButton"};
+            ids = new String[]{"diary.title","diary.subtitle","diary.logo","diary.saveButton"};
         } else {
-            ids = new String[]{"more.title","more.subtitle","more.settings","more.achievements","more.logout"};
+            ids = new String[]{"more.title","more.subtitle","more.logo","more.settings","more.achievements","more.logout"};
         }
         for (String id : ids) {
             if (target.has("target:" + id)) continue;
@@ -312,13 +314,22 @@ public final class NativeVisualEditor {
 
     private View createTargetPreview(String id, JSONObject item) {
         String label = id.substring("target:".length());
+        if (label.endsWith(".logo")) {
+            ImageView image = new ImageView(activity);
+            Bitmap bitmap = decodeImage(item.optString("image", ""));
+            if (bitmap != null) image.setImageBitmap(bitmap);
+            else image.setImageResource(R.drawable.app_logo);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            image.setBackground(round(SURFACE, 10, selectedId != null && selectedId.equals(id) ? ACCENT : Color.rgb(63, 86, 97)));
+            image.setAlpha(item.optBoolean("hidden") ? 0.35f : 1f);
+            return image;
+        }
         TextView view = text(item.optString("text", "").trim().isEmpty() ? "✦ " + label : item.optString("text"), 13,
                 WHITE, true);
         view.setGravity(Gravity.CENTER_VERTICAL);
         view.setPadding(dp(12), dp(6), dp(12), dp(6));
         view.setBackground(round(SURFACE, 12, selectedId != null && selectedId.equals(id) ? ACCENT : Color.rgb(63, 86, 97)));
         view.setAlpha(item.optBoolean("hidden") ? 0.35f : 1f);
-        view.setOnClickListener(v -> { selectedId = id; render(); });
         return view;
     }
 
@@ -481,7 +492,8 @@ public final class NativeVisualEditor {
         editorBody.addView(fieldLabel("Element docelowy akcji", targetId));
         editorBody.addView(fieldLabel("Animacja otwarcia", openAnimation));
         editorBody.addView(fieldLabel("Animacja kliknięcia", clickAnimation));
-        if (created != null && "image".equals(created.optString("type"))) {
+        if ((created != null && "image".equals(created.optString("type"))) ||
+                (target && selectedId.endsWith(".logo"))) {
             editorBody.addView(button("🖼 Wybierz / podmień grafikę", false, this::chooseImage));
         }
         editorBody.addView(button("Zastosuj właściwości", true, () -> {
@@ -582,8 +594,9 @@ public final class NativeVisualEditor {
         if (selectedId == null) { toast("Najpierw zaznacz element."); return; }
         JSONObject item = elements.optJSONObject(selectedId);
         JSONObject created = item == null ? null : item.optJSONObject("created");
-        if (created == null || !"image".equals(created.optString("type"))) {
-            toast("Grafikę można przypisać do elementu typu Obraz.");
+        boolean targetLogo = created == null && selectedId.startsWith("target:") && selectedId.endsWith(".logo");
+        if (!targetLogo && (created == null || !"image".equals(created.optString("type")))) {
+            toast("Grafikę można przypisać do elementu typu Obraz lub logo ekranu.");
             return;
         }
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -622,6 +635,8 @@ public final class NativeVisualEditor {
                     JSONObject created = item == null ? null : item.optJSONObject("created");
                     if (created != null) {
                         try { created.put("image", finalData); item.put("image", finalData); } catch (JSONException ignored) { }
+                    } else if (item != null && selectedId.startsWith("target:") && selectedId.endsWith(".logo")) {
+                        try { item.put("image", finalData); } catch (JSONException ignored) { }
                     }
                     note = "Grafika podmieniona. Zapisz, aby opublikować ją w aplikacji.";
                     render(); scheduleAutoSave();
@@ -750,7 +765,8 @@ public final class NativeVisualEditor {
         }
     }
 
-    public static void appendRuntimeElements(Activity activity, LinearLayout body, JSONObject document, Consumer<String> openHref) {
+    public static void appendRuntimeElements(Activity activity, LinearLayout body, JSONObject document,
+                                              Map<String, View> targetViews, Consumer<String> openHref) {
         if (document == null || body == null) return;
         JSONObject elements = document.optJSONObject("elements");
         if (elements == null) return;
@@ -785,16 +801,20 @@ public final class NativeVisualEditor {
             view.setOnClickListener(v -> {
                 String action = item.optString("action", "");
                 String target = item.optString("targetId", "");
-                if (ACTIONS.contains(action) && views.containsKey(target)) {
+                View targetView = views.containsKey(target) ? views.get(target) :
+                        targetViews == null ? null : targetViews.get(target);
+                if (ACTIONS.contains(action) && targetView != null) {
                     JSONObject targetConfig = data.get(target);
-                    boolean hidden = targetConfig.optBoolean("hidden");
+                    boolean hidden = targetConfig != null && targetConfig.optBoolean("hidden");
                     boolean hide = "close".equals(action) || ("toggle".equals(action) && !hidden);
-                    try { targetConfig.put("hidden", hide); } catch (JSONException ignored) { }
-                    views.get(target).setVisibility(hide ? View.GONE : View.VISIBLE);
+                    if (targetConfig != null) {
+                        try { targetConfig.put("hidden", hide); } catch (JSONException ignored) { }
+                    }
+                    targetView.setVisibility(hide ? View.GONE : View.VISIBLE);
                     String animation = item.optString("openAnimation", "fade");
                     if (!hide && !"none".equals(animation)) {
-                        views.get(target).setAlpha(0f);
-                        views.get(target).animate().alpha(1f).setDuration("slide-up".equals(animation) ? 240 : 180).start();
+                        targetView.setAlpha(0f);
+                        targetView.animate().alpha(1f).setDuration("slide-up".equals(animation) ? 240 : 180).start();
                     }
                 } else {
                     JSONObject c = item.optJSONObject("created");
@@ -825,12 +845,12 @@ public final class NativeVisualEditor {
             Bitmap bitmap = decodeImage(created.optString("image", item.optString("image", "")));
             if (bitmap != null) view.setImageBitmap(bitmap);
             view.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            view.setBackground(round(background, parseRadius(style), border));
+            view.setBackground(roundStatic(activity, background, parseRadius(style), border));
             return view;
         }
         if ("shape".equals(type)) {
             View view = new View(activity);
-            view.setBackground(round(background, parseRadius(style), border));
+            view.setBackground(roundStatic(activity, background, parseRadius(style), border));
             return view;
         }
         TextView view = new TextView(activity);
@@ -841,7 +861,7 @@ public final class NativeVisualEditor {
         view.setTextSize(parseSize(style));
         view.setPadding(dpStatic(activity, 10), dpStatic(activity, 6), dpStatic(activity, 10), dpStatic(activity, 6));
         view.setGravity("button".equals(type) ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
-        view.setBackground(round(background, parseRadius(style), border));
+        view.setBackground(roundStatic(activity, background, parseRadius(style), border));
         return view;
     }
 
@@ -890,6 +910,13 @@ public final class NativeVisualEditor {
     }
     private int dp(float v) { return dpStatic(activity, v); }
     private static int dpStatic(Activity context, float v) { return Math.round(v * context.getResources().getDisplayMetrics().density); }
+    private static GradientDrawable roundStatic(Activity context, int color, int radius, int stroke) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dpStatic(context, radius));
+        if (stroke != Color.TRANSPARENT) drawable.setStroke(dpStatic(context, 1), stroke);
+        return drawable;
+    }
     private float getDensity() { return activity.getResources().getDisplayMetrics().density; }
     private static int clamp(int value, int min, int max) { return Math.max(min, Math.min(max, value)); }
     private void toast(String message) { android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_LONG).show(); }
