@@ -64,6 +64,12 @@ public final class NativeVisualEditor {
     private static final String[] LABELS = {
             "Ekran główny", "Statystyki", "Mapa", "Dziennik", "Więcej"
     };
+    private static final java.util.Set<String> ACTIONS = new java.util.HashSet<>(
+            java.util.Arrays.asList("open", "close", "toggle"));
+    private static final java.util.Set<String> OPEN = new java.util.HashSet<>(
+            java.util.Arrays.asList("fade", "slide-up", "zoom", "none"));
+    private static final java.util.Set<String> CLICK = new java.util.HashSet<>(
+            java.util.Arrays.asList("press", "pulse", "none"));
 
     private final Activity activity;
     private final String token;
