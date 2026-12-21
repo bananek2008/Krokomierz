@@ -267,19 +267,23 @@ public final class NativeVisualEditor {
                     lp.leftMargin = dp(clamp(created.optInt("x", 24), 0, 1000));
                     lp.topMargin = dp(clamp(created.optInt("y", 24), 0, 1400));
                     canvas.addView(view, lp);
+                    applyPreviewStyle(view, item);
                     canvasViews.put(id, view);
                     attachDrag(view, id, true);
                 } else if (id.startsWith("target:")) {
                     View target = createTargetPreview(id, item);
                     if (target == null) continue;
-                    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, dp(42), Gravity.TOP);
+                    JSONObject targetStyle = item.optJSONObject("style");
+                    int targetHeight = targetStyle == null ? 42 : parseDimension(targetStyle.optString("height", "42"), 42);
+                    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, dp(clamp(targetHeight, 24, 800)), Gravity.TOP);
                     lp.leftMargin = dp(8);
                     lp.rightMargin = dp(8);
                     lp.topMargin = dp(8 + i * 46);
                     target.setTag(id);
                     canvas.addView(target, lp);
+                    applyPreviewStyle(target, item);
                     canvasViews.put(id, target);
-                    attachDrag(target, id, false);
+                    attachTargetDrag(target, id);
                 }
             }
         }
@@ -372,6 +376,62 @@ public final class NativeVisualEditor {
         view.setBackground(round(background, parseRadius(style), stroke));
         if ("panel".equals(type)) view.setGravity(Gravity.TOP | Gravity.LEFT);
         return view;
+    }
+
+    private void applyPreviewStyle(View view, JSONObject item) {
+        try {
+            JSONObject previewConfig = new JSONObject(item.toString());
+            previewConfig.remove("hidden");
+            applyView(view, previewConfig, activity);
+            view.setAlpha(item.optBoolean("hidden") ? 0.35f : 1f);
+        } catch (Exception ignored) { }
+    }
+
+    private void attachTargetDrag(View view, String id) {
+        view.setOnTouchListener(new View.OnTouchListener() {
+            float downX, downY, startTranslationX, startTranslationY;
+            boolean moved;
+            @Override public boolean onTouch(View target, MotionEvent event) {
+                if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                    selectedId = id;
+                    downX = event.getRawX();
+                    downY = event.getRawY();
+                    startTranslationX = target.getTranslationX();
+                    startTranslationY = target.getTranslationY();
+                    moved = false;
+                    return true;
+                }
+                if (event.getAction() == MotionEvent.ACTION_MOVE) {
+                    float dx = event.getRawX() - downX;
+                    float dy = event.getRawY() - downY;
+                    if (Math.abs(dx) + Math.abs(dy) > dp(4)) moved = true;
+                    target.setTranslationX(startTranslationX + dx);
+                    target.setTranslationY(startTranslationY + dy);
+                    return true;
+                }
+                if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                    if (moved) {
+                        remember();
+                        JSONObject item = elements.optJSONObject(id);
+                        if (item != null) {
+                            try {
+                                JSONObject style = item.optJSONObject("style");
+                                if (style == null) style = new JSONObject();
+                                int x = Math.round(target.getTranslationX() / getDensity());
+                                int y = Math.round(target.getTranslationY() / getDensity());
+                                style.put("translate", x + "," + y);
+                                item.put("style", style);
+                            } catch (JSONException ignored) { }
+                        }
+                    } else {
+                        selectedId = id;
+                    }
+                    render();
+                    return true;
+                }
+                return true;
+            }
+        });
     }
 
     private void attachDrag(View view, String id, boolean draggable) {
@@ -469,8 +529,11 @@ public final class NativeVisualEditor {
         EditText border = input("#45DCC0", InputType.TYPE_CLASS_TEXT);
         EditText radius = input("16", InputType.TYPE_CLASS_NUMBER);
         EditText fontSize = input("16", InputType.TYPE_CLASS_NUMBER);
-        EditText position = input("X,Y", InputType.TYPE_CLASS_TEXT);
-        EditText size = input("Szerokość,Wysokość", InputType.TYPE_CLASS_TEXT);
+        EditText position = input("X,Y dp", InputType.TYPE_CLASS_TEXT);
+        EditText size = input("Szerokość,Wysokość dp", InputType.TYPE_CLASS_TEXT);
+        EditText rotation = input("Obrót w stopniach", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText scale = input("Skala 0,25–3,0", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText opacity = input("Przezroczystość 0–1", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         JSONObject style = item.optJSONObject("style");
         background.setText(style == null ? "#16303C" : style.optString("backgroundColor", "#16303C"));
         color.setText(style == null ? "#FFFFFF" : style.optString("color", "#FFFFFF"));
@@ -480,16 +543,25 @@ public final class NativeVisualEditor {
         if (created != null) {
             position.setText(created.optInt("x", 24) + "," + created.optInt("y", 24));
             size.setText(created.optInt("width", 220) + "," + created.optInt("height", 72));
+        } else if (style != null) {
+            position.setText(style.optString("translate", "0,0"));
+            if (style.has("width") || style.has("height")) {
+                size.setText(style.optString("width", "") + "," + style.optString("height", ""));
+            }
         }
+        rotation.setText(style == null ? "0" : style.optString("rotate", "0"));
+        scale.setText(style == null ? "1" : style.optString("scale", "1"));
+        opacity.setText(style == null ? "1" : style.optString("opacity", "1"));
         editorBody.addView(fieldLabel("Kolor tła", background));
         editorBody.addView(fieldLabel("Kolor tekstu", color));
         editorBody.addView(fieldLabel("Kolor obramowania", border));
         editorBody.addView(fieldLabel("Promień zaokrąglenia", radius));
         editorBody.addView(fieldLabel("Rozmiar tekstu", fontSize));
-        if (created != null) {
-            editorBody.addView(fieldLabel("Pozycja X,Y", position));
-            editorBody.addView(fieldLabel("Rozmiar W,H", size));
-        }
+        editorBody.addView(fieldLabel("Pozycja / przesunięcie X,Y dp", position));
+        editorBody.addView(fieldLabel("Rozmiar szerokość,wysokość dp (puste = auto)", size));
+        editorBody.addView(fieldLabel("Obrót °", rotation));
+        editorBody.addView(fieldLabel("Skala", scale));
+        editorBody.addView(fieldLabel("Przezroczystość 0–1", opacity));
         EditText action = input("none / open / close / toggle", InputType.TYPE_CLASS_TEXT);
         action.setText(item.optString("action", "none"));
         EditText targetId = input("ID elementu docelowego", InputType.TYPE_CLASS_TEXT);
@@ -581,15 +653,39 @@ public final class NativeVisualEditor {
                 nextStyle.put("borderColor", String.format(Locale.US, "#%06X", 0xFFFFFF & borderColor));
                 nextStyle.put("borderRadius", clamp(Integer.parseInt(radius.getText().toString().trim()), 0, 64) + "px");
                 nextStyle.put("fontSize", clamp(Integer.parseInt(fontSize.getText().toString().trim()), 8, 64) + "sp");
+                float rotationValue = Float.parseFloat(rotation.getText().toString().trim().replace(',', '.'));
+                float scaleValue = Float.parseFloat(scale.getText().toString().trim().replace(',', '.'));
+                float opacityValue = Float.parseFloat(opacity.getText().toString().trim().replace(',', '.'));
+                if (rotationValue < -360f || rotationValue > 360f) throw new IllegalArgumentException("Obrót musi mieścić się od -360 do 360 stopni.");
+                if (scaleValue < 0.25f || scaleValue > 3f) throw new IllegalArgumentException("Skala musi mieścić się od 0,25 do 3.");
+                if (opacityValue < 0f || opacityValue > 1f) throw new IllegalArgumentException("Przezroczystość musi mieścić się od 0 do 1.");
+                nextStyle.put("rotate", String.valueOf(rotationValue));
+                nextStyle.put("scale", String.valueOf(scaleValue));
+                nextStyle.put("opacity", String.valueOf(opacityValue));
                 item.put("style", nextStyle);
+                String[] xy = position.getText().toString().split(",");
+                if (xy.length != 2) throw new IllegalArgumentException("Pozycja musi zawierać dwie liczby X,Y.");
+                int positionX = clamp(Integer.parseInt(xy[0].trim()), -1000, 1000);
+                int positionY = clamp(Integer.parseInt(xy[1].trim()), -1000, 1800);
                 if (created != null) {
-                    String[] xy = position.getText().toString().split(",");
                     String[] wh = size.getText().toString().split(",");
-                    if (xy.length != 2 || wh.length != 2) throw new IllegalArgumentException("Pozycja i rozmiar muszą zawierać po dwie liczby.");
-                    created.put("x", clamp(Integer.parseInt(xy[0].trim()), 0, 1000));
-                    created.put("y", clamp(Integer.parseInt(xy[1].trim()), 0, 1400));
+                    if (wh.length != 2) throw new IllegalArgumentException("Rozmiar musi zawierać dwie liczby.");
+                    created.put("x", Math.max(0, positionX));
+                    created.put("y", Math.max(0, positionY));
                     created.put("width", clamp(Integer.parseInt(wh[0].trim()), 24, 1000));
                     created.put("height", clamp(Integer.parseInt(wh[1].trim()), 24, 1000));
+                } else {
+                    nextStyle.put("translate", positionX + "," + positionY);
+                    String rawSize = size.getText().toString().trim();
+                    if (rawSize.isEmpty()) {
+                        nextStyle.remove("width");
+                        nextStyle.remove("height");
+                    } else {
+                        String[] wh = rawSize.split(",");
+                        if (wh.length != 2) throw new IllegalArgumentException("Rozmiar musi zawierać dwie liczby.");
+                        nextStyle.put("width", clamp(Integer.parseInt(wh[0].trim()), 24, 1000));
+                        nextStyle.put("height", clamp(Integer.parseInt(wh[1].trim()), 24, 1000));
+                    }
                 }
                 note = "Zastosowano zmiany. Zapisz, aby opublikować je dla użytkowników.";
                 scheduleAutoSave();
@@ -892,7 +988,7 @@ public final class NativeVisualEditor {
             lp.leftMargin = dpStatic(activity, clamp(c.optInt("x", 24), 0, 1000));
             lp.topMargin = dpStatic(activity, clamp(c.optInt("y", 24), 0, 1400));
             layer.addView(v, lp);
-            v.setVisibility(item.optBoolean("hidden") ? View.GONE : View.VISIBLE);
+            applyView(v, item, activity);
             bindCountdown(v, item);
             views.put(id, v); data.put(id, item);
         }
