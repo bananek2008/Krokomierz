@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 public final class NativeApi {
     public static final String BASE_URL = "https://br-muddy-sound-bgh2sdw5-afmsnative.compute.c-9.eu-central-1.aws.neon.tech";
     public static final String RESET_URL = "https://br-muddy-sound-bgh2sdw5-afmsreset.compute.c-9.eu-central-1.aws.neon.tech";
+    public static final String UI_EDITOR_URL = "https://br-muddy-sound-bgh2sdw5-afmsui.compute.c-9.eu-central-1.aws.neon.tech";
     private NativeApi() {}
 
     public static JSONObject request(String path, String method, JSONObject body, String token) throws Exception {
