@@ -164,21 +164,9 @@ public class StepCounterService extends Service implements SensorEventListener {
         long pendingFallback = prefs.getLong("sensor_fallback_pending", 0L);
         long pendingBoot = prefs.getLong("sensor_fallback_boot", -1L);
 
-        long delta = 0L;
-        boolean sameBoot = bootCount < 0L || storedBoot < 0L || bootCount == storedBoot;
-        long fallbackForThisBoot = (bootCount < 0L || pendingBoot < 0L || pendingBoot == bootCount)
-                ? pendingFallback : 0L;
-
-        if (!initialized || previous < 0L) {
-            // First installation: establish a baseline, never import historical steps.
-            // Any detector steps counted before the first sample are already included in this baseline.
-            delta = 0L;
-        } else if (!sameBoot || current < previous) {
-            // A reboot or hardware-counter reset starts a new cumulative epoch.
-            delta = Math.max(0L, current - fallbackForThisBoot);
-        } else {
-            delta = Math.max(0L, current - previous - fallbackForThisBoot);
-        }
+        // First installation establishes a baseline; same-boot restarts recover missed events.
+        long delta = StepCounterMath.counterDelta(initialized, previous, current,
+                storedBoot, bootCount, pendingFallback, pendingBoot);
 
         // There is no 250-step batch rejection: Android legitimately batches sensor events.
         // This extreme ceiling protects local storage from corrupt sensor firmware data.
