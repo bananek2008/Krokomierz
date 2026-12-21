@@ -40,6 +40,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
+import java.time.Instant;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -442,7 +443,9 @@ public final class NativeVisualEditor {
         JSONObject created = item.optJSONObject("created");
         boolean target = created == null;
         String originalText = target ? item.optString("text", "") : created.optString("text", "");
-        EditText elementText = input("Tekst elementu", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        boolean dynamicTarget = selectedId.matches("target:(home|stats)\\.(steps|distance|calories|minutes|total|record|today|week|month)");
+        EditText elementText = input(dynamicTarget ? "Format tekstu, np. {value} kroków" : "Tekst elementu",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         elementText.setSingleLine(false); elementText.setMinLines(2); elementText.setText(originalText);
         editorBody.addView(elementText);
         CheckBox hidden = new CheckBox(activity);
@@ -490,8 +493,42 @@ public final class NativeVisualEditor {
         clickAnimation.setText(item.optString("clickAnimation", "press"));
         editorBody.addView(fieldLabel("Akcja przy kliknięciu", action));
         editorBody.addView(fieldLabel("Element docelowy akcji", targetId));
+        editorBody.addView(button("Wybierz element z listy", false, () -> {
+            ArrayList<String> ids = new ArrayList<>();
+            ArrayList<String> labels = new ArrayList<>();
+            JSONArray candidates = elements.names();
+            if (candidates != null) {
+                for (int i = 0; i < candidates.length(); i++) {
+                    String candidateId = candidates.optString(i);
+                    if (candidateId.equals(selectedId)) continue;
+                    JSONObject candidate = elements.optJSONObject(candidateId);
+                    if (candidate == null || candidate.optBoolean("deleted")) continue;
+                    JSONObject candidateCreated = candidate.optJSONObject("created");
+                    if (candidateCreated == null && !candidateId.startsWith("target:")) continue;
+                    String summary = candidateCreated == null
+                            ? candidateId.substring(Math.min(7, candidateId.length()))
+                            : candidateCreated.optString("text", candidateId);
+                    if (summary.length() > 32) summary = summary.substring(0, 32) + "…";
+                    ids.add(candidateId);
+                    labels.add(summary + "  [" + candidateId + "]");
+                }
+            }
+            if (ids.isEmpty()) { toast("Dodaj lub wybierz element docelowy."); return; }
+            new AlertDialog.Builder(activity).setTitle("Wybierz element docelowy")
+                    .setItems(labels.toArray(new String[0]), (dialog, which) -> targetId.setText(ids.get(which)))
+                    .setNegativeButton("Anuluj", null).show();
+        }));
         editorBody.addView(fieldLabel("Animacja otwarcia", openAnimation));
         editorBody.addView(fieldLabel("Animacja kliknięcia", clickAnimation));
+
+        CheckBox countdownEnabled = new CheckBox(activity);
+        countdownEnabled.setText("Element wyświetla odliczanie");
+        countdownEnabled.setTextColor(WHITE);
+        countdownEnabled.setChecked(item.optBoolean("countdown"));
+        EditText countdownEnd = input("2027-01-01T22:00:00Z", InputType.TYPE_CLASS_TEXT);
+        countdownEnd.setText(item.optString("countdownEnd", ""));
+        editorBody.addView(countdownEnabled);
+        editorBody.addView(fieldLabel("Data końcowa ISO 8601", countdownEnd));
         if ((created != null && "image".equals(created.optString("type"))) ||
                 (target && selectedId.endsWith(".logo"))) {
             editorBody.addView(button("🖼 Wybierz / podmień grafikę", false, this::chooseImage));
@@ -515,6 +552,18 @@ public final class NativeVisualEditor {
                 String click = clickAnimation.getText().toString().trim();
                 if (!OPEN.contains(open) || !CLICK.contains(click)) throw new IllegalArgumentException("Nieprawidłowa animacja.");
                 item.put("openAnimation", open); item.put("clickAnimation", click);
+                boolean countdown = countdownEnabled.isChecked();
+                item.put("countdown", countdown);
+                if (countdown) {
+                    String endValue = countdownEnd.getText().toString().trim();
+                    Instant endInstant = Instant.parse(endValue);
+                    if (endInstant.toEpochMilli() <= System.currentTimeMillis()) {
+                        throw new IllegalArgumentException("Data końcowa odliczania musi być w przyszłości.");
+                    }
+                    item.put("countdownEnd", endInstant.toString());
+                } else {
+                    item.remove("countdownEnd");
+                }
                 JSONObject nextStyle = item.optJSONObject("style");
                 if (nextStyle == null) nextStyle = new JSONObject();
                 int bgColor = Color.parseColor(background.getText().toString().trim());
@@ -793,6 +842,7 @@ public final class NativeVisualEditor {
             lp.topMargin = dpStatic(activity, clamp(c.optInt("y", 24), 0, 1400));
             layer.addView(v, lp);
             v.setVisibility(item.optBoolean("hidden") ? View.GONE : View.VISIBLE);
+            bindCountdown(v, item);
             views.put(id, v); data.put(id, item);
         }
         for (String id : views.keySet()) {
@@ -834,6 +884,36 @@ public final class NativeVisualEditor {
         if (views.size() > 0) {
             body.addView(layer, new LinearLayout.LayoutParams(-1, dpStatic(activity, height)));
         }
+    }
+
+    private static void bindCountdown(View view, JSONObject item) {
+        if (!(view instanceof TextView) || !item.optBoolean("countdown")) return;
+        String endValue = item.optString("countdownEnd", "");
+        final long endMillis;
+        try { endMillis = Instant.parse(endValue).toEpochMilli(); }
+        catch (Exception ignored) { return; }
+        JSONObject created = item.optJSONObject("created");
+        final String prefix = created == null ? item.optString("text", "") : created.optString("text", "");
+        Handler handler = new Handler(Looper.getMainLooper());
+        Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            if (!view.isAttachedToWindow()) return;
+            long remaining = Math.max(0L, endMillis - System.currentTimeMillis());
+            long seconds = remaining / 1000L;
+            long days = seconds / 86400L;
+            long hours = (seconds % 86400L) / 3600L;
+            long minutes = (seconds % 3600L) / 60L;
+            long secs = seconds % 60L;
+            String label = prefix.isEmpty() ? "Pozostało" : prefix;
+            ((TextView) view).setText(String.format(Locale.getDefault(),
+                    "%s · %dd %02dh %02dm %02ds", label, days, hours, minutes, secs));
+            if (remaining > 0L) handler.postDelayed(tick[0], 1000L);
+        };
+        view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) { handler.removeCallbacks(tick[0]); handler.post(tick[0]); }
+            @Override public void onViewDetachedFromWindow(View v) { handler.removeCallbacks(tick[0]); }
+        });
+        if (view.isAttachedToWindow()) handler.post(tick[0]);
     }
 
     private static View runtimeView(Activity activity, JSONObject created, JSONObject item) {
