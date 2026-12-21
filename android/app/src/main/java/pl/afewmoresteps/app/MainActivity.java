@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Typeface;
@@ -59,6 +60,8 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Locale;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -141,6 +144,8 @@ public class MainActivity extends Activity implements LocationListener {
     private Polyline routeLine;
     private StepBarChart stepChart;
     private boolean stepsReceiverRegistered = false;
+    private final Map<String, JSONObject> uiDocuments = new HashMap<>();
+    private NativeVisualEditor visualEditor;
     private final List<TextView> historyStepLabels = new ArrayList<>();
     private final List<String> historyStepDates = new ArrayList<>();
 
@@ -435,8 +440,10 @@ public class MainActivity extends Activity implements LocationListener {
         root.addView(bottomNav, new LinearLayout.LayoutParams(-1, dp(64)));
         setContentView(root);
         applySafeInsets(root);
+        loadCachedUiDocuments();
         populateBottomNav();
         showTab("home");
+        loadUiDocuments();
     }
 
     private void populateBottomNav() {
@@ -477,6 +484,10 @@ public class MainActivity extends Activity implements LocationListener {
             case "more": screen = buildMoreScreen(); break;
             default: screen = buildHomeScreen(); currentTab = "home"; break;
         }
+        if (screen instanceof ScrollView) {
+            NativeVisualEditor.appendRuntimeElements(this, pageBody((ScrollView) screen),
+                    uiDocuments.get(uiPathForTab()), this::openEditorHref);
+        }
         contentFrame.removeAllViews();
         contentFrame.addView(screen, new FrameLayout.LayoutParams(-1, -1));
         populateBottomNav();
@@ -506,11 +517,16 @@ public class MainActivity extends Activity implements LocationListener {
         logo.setImageResource(R.drawable.app_logo);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         row.addView(logo, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        applyUi(logo, currentTab + ".logo", false);
         LinearLayout titleBox = new LinearLayout(this);
         titleBox.setOrientation(LinearLayout.VERTICAL);
         titleBox.setPadding(dp(10), 0, 0, 0);
-        titleBox.addView(makeText(title, 21, WHITE, true));
-        titleBox.addView(makeText(subtitle, 11, MUTED, false));
+        TextView headerTitle = makeText(title, 21, WHITE, true);
+        TextView headerSubtitle = makeText(subtitle, 11, MUTED, false);
+        applyUi(headerTitle, currentTab + ".title", true);
+        applyUi(headerSubtitle, currentTab + ".subtitle", true);
+        titleBox.addView(headerTitle);
+        titleBox.addView(headerSubtitle);
         row.addView(titleBox, new LinearLayout.LayoutParams(0, -2, 1));
         TextView account = makeText("●", 13, MINT, true);
         account.setGravity(Gravity.CENTER);
@@ -526,18 +542,22 @@ public class MainActivity extends Activity implements LocationListener {
         addHeader(body, "A Few More Steps", "Każdy krok prowadzi dalej.");
         LinearLayout hero = card();
         body.addView(hero, fullWidth());
-        addText(hero, "AKTYWNOŚĆ NA ŻYWO", 10, TEAL, true);
+        TextView heroLabel = addText(hero, "AKTYWNOŚĆ NA ŻYWO", 10, TEAL, true);
+        applyUi(heroLabel, "home.heroLabel", true);
         homeSteps = addText(hero, fmt(currentTodaySteps()), 56, MINT, true);
         homeSteps.setLetterSpacing(-0.04f);
-        addText(hero, "kroków dzisiaj", 14, MUTED, false);
+        applyUi(homeSteps, "home.steps", false);
+        TextView stepLabel = addText(hero, "kroków dzisiaj", 14, MUTED, false);
+        applyUi(stepLabel, "home.stepsLabel", true);
         addGap(hero, 12);
         homeSensorStatus = addText(hero, "KROKOMIERZ URUCHAMIA SIĘ…", 10, TEAL, true);
+        applyUi(homeSensorStatus, "home.sensorStatus", true);
         addGap(hero, 18);
         LinearLayout metrics = row();
         hero.addView(metrics, fullWidth());
-        homeDistance = metricBlock(metrics, "0,00 km", "Dystans");
-        homeCalories = metricBlock(metrics, "0 kcal", "Kalorie");
-        homeMinutes = metricBlock(metrics, "0 min", "Aktywny czas");
+        homeDistance = metricBlock(metrics, "0,00 km", "Dystans", "home.distance");
+        homeCalories = metricBlock(metrics, "0 kcal", "Kalorie", "home.calories");
+        homeMinutes = metricBlock(metrics, "0 min", "Aktywny czas", "home.minutes");
         addGap(body, 12);
 
         LinearLayout totals = row();
@@ -548,18 +568,20 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout.LayoutParams rc = new LinearLayout.LayoutParams(0, -1, 1);
         rc.leftMargin = dp(8);
         totals.addView(recordCard, rc);
-        addText(totalCard, "ŁĄCZNIE", 10, MUTED, true);
+        applyUi(addText(totalCard, "ŁĄCZNIE", 10, MUTED, true), "home.totalLabel", true);
         homeTotal = addText(totalCard, fmt(StepsStore.total(this)), 24, WHITE, true);
-        addText(totalCard, "zarejestrowanych kroków", 10, MUTED, false);
-        addText(recordCard, "TWÓJ REKORD", 10, MUTED, true);
+        applyUi(homeTotal, "home.total", false);
+        applyUi(addText(totalCard, "zarejestrowanych kroków", 10, MUTED, false), "home.totalDescription", true);
+        applyUi(addText(recordCard, "TWÓJ REKORD", 10, MUTED, true), "home.recordLabel", true);
         homeRecord = addText(recordCard, fmt(StepsStore.record(this)), 24, WHITE, true);
-        addText(recordCard, "najwięcej w jeden dzień", 10, MUTED, false);
+        applyUi(homeRecord, "home.record", false);
+        applyUi(addText(recordCard, "najwięcej w jeden dzień", 10, MUTED, false), "home.recordDescription", true);
 
         addGap(body, 14);
         LinearLayout quick = card();
         body.addView(quick, fullWidth());
-        addText(quick, "Wszystko w jednym miejscu", 17, WHITE, true);
-        addText(quick, "Sprawdź historię, zapisz odwiedzone miasto lub rozpocznij spacer na mapie.", 12, MUTED, false);
+        applyUi(addText(quick, "Wszystko w jednym miejscu", 17, WHITE, true), "home.quickTitle", true);
+        applyUi(addText(quick, "Sprawdź historię, zapisz odwiedzone miasto lub rozpocznij spacer na mapie.", 12, MUTED, false), "home.quickDescription", true);
         addGap(quick, 12);
         LinearLayout quickRow = row();
         quick.addView(quickRow, fullWidth());
@@ -569,6 +591,8 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, dp(46), 1);
         mp.leftMargin = dp(8);
         quickRow.addView(mapBtn, mp);
+        applyUi(statsBtn, "home.statsButton", true);
+        applyUi(mapBtn, "home.mapButton", true);
         statsBtn.setOnClickListener(v -> showTab("stats"));
         mapBtn.setOnClickListener(v -> showTab("map"));
 
@@ -588,13 +612,22 @@ public class MainActivity extends Activity implements LocationListener {
     }
 
     private TextView metricBlock(LinearLayout parent, String value, String label) {
+        return metricBlock(parent, value, label, null);
+    }
+
+    private TextView metricBlock(LinearLayout parent, String value, String label, String elementId) {
         LinearLayout block = new LinearLayout(this);
         block.setOrientation(LinearLayout.VERTICAL);
         block.setPadding(dp(9), dp(10), dp(9), dp(8));
         block.setBackground(drawable(Color.rgb(22,48,57), Color.rgb(43,75,79), 1, 15));
         parent.addView(block, new LinearLayout.LayoutParams(0, -2, 1));
         TextView v = addText(block, value, 18, WHITE, true);
-        addText(block, label, 10, MUTED, false);
+        TextView caption = addText(block, label, 10, MUTED, false);
+        if (elementId != null) {
+            applyUi(block, elementId + ".card", false);
+            applyUi(v, elementId, false);
+            applyUi(caption, elementId + ".label", true);
+        }
         return v;
     }
 
@@ -604,17 +637,17 @@ public class MainActivity extends Activity implements LocationListener {
         addHeader(body, "Statystyki", "Historia Twojej aktywności.");
         LinearLayout summary = card();
         body.addView(summary, fullWidth());
-        addText(summary, "Podsumowanie", 17, WHITE, true);
+        applyUi(addText(summary, "Podsumowanie", 17, WHITE, true), "stats.summary", true);
         LinearLayout r1 = row();
         summary.addView(r1, fullWidth());
-        statsToday = metricBlock(r1, fmt(currentTodaySteps()), "Dzisiaj");
-        statsWeek = metricBlock(r1, "0", "Ostatnie 7 dni");
-        statsMonth = metricBlock(r1, "0", "Ostatnie 30 dni");
+        statsToday = metricBlock(r1, fmt(currentTodaySteps()), "Dzisiaj", "stats.today");
+        statsWeek = metricBlock(r1, "0", "Ostatnie 7 dni", "stats.week");
+        statsMonth = metricBlock(r1, "0", "Ostatnie 30 dni", "stats.month");
         addGap(summary, 8);
         LinearLayout r2 = row();
         summary.addView(r2, fullWidth());
-        statsTotal = metricBlock(r2, "0", "Wszystkie kroki");
-        statsRecord = metricBlock(r2, fmt(StepsStore.record(this)), "Rekord dzienny");
+        statsTotal = metricBlock(r2, "0", "Wszystkie kroki", "stats.total");
+        statsRecord = metricBlock(r2, fmt(StepsStore.record(this)), "Rekord dzienny", "stats.record");
 
         addGap(body, 14);
         LinearLayout chartCard = card();
@@ -679,13 +712,13 @@ public class MainActivity extends Activity implements LocationListener {
         if (statsToday == null || statsWeek == null || statsMonth == null || statsTotal == null || statsRecord == null) return;
         long todaySteps = currentTodaySteps();
         long week = sumHistory(7), month = sumHistory(30);
-        statsToday.setText(fmt(todaySteps));
-        statsWeek.setText(fmt(week));
-        statsMonth.setText(fmt(month));
-        statsTotal.setText(fmt(Math.max(StepsStore.total(this), activitySnapshot.optLong("total_steps",0))));
+        statsToday.setText(fmt(todaySteps)); applyUi(statsToday, "stats.today", false);
+        statsWeek.setText(fmt(week)); applyUi(statsWeek, "stats.week", false);
+        statsMonth.setText(fmt(month)); applyUi(statsMonth, "stats.month", false);
+        statsTotal.setText(fmt(Math.max(StepsStore.total(this), activitySnapshot.optLong("total_steps",0)))); applyUi(statsTotal, "stats.total", false);
         JSONObject record = activitySnapshot.optJSONObject("record");
         long best = Math.max(StepsStore.record(this), record == null ? 0 : record.optLong("best_daily_steps"));
-        statsRecord.setText(fmt(best));
+        statsRecord.setText(fmt(best)); applyUi(statsRecord, "stats.record", false);
         for (int i = 0; i < historyStepLabels.size() && i < historyStepDates.size(); i++) {
             historyStepLabels.get(i).setText(fmt(stepsForIsoDate(historyStepDates.get(i))) + " kroków");
         }
@@ -742,8 +775,10 @@ public class MainActivity extends Activity implements LocationListener {
         body.addView(routeCard, fullWidth());
         addText(routeCard, "Śledzenie spaceru", 17, WHITE, true);
         mapRouteStatus = addText(routeCard, isRouteActive() ? "Trasa jest aktualnie rejestrowana." : "Licz trasę GPS w czasie spaceru.", 12, MUTED, false);
+        applyUi(mapRouteStatus, "map.routeStatus", true);
         addGap(routeCard, 10);
         mapRouteButton = actionButton(isRouteActive() ? "Zakończ spacer" : "Rozpocznij spacer", true);
+        applyUi(mapRouteButton, "map.routeButton", true);
         routeCard.addView(mapRouteButton, fullWidth());
         mapRouteButton.setOnClickListener(v -> {
             if (isRouteActive()) stopRoute();
@@ -845,6 +880,7 @@ public class MainActivity extends Activity implements LocationListener {
         form.addView(diaryBodyInput, new LinearLayout.LayoutParams(-1, dp(112)));
         addGap(form, 10);
         TextView save = actionButton("Zapisz wpis", true);
+        applyUi(save, "diary.saveButton", true);
         form.addView(save, fullWidth());
         save.setOnClickListener(v -> saveDiaryEntry());
         addGap(body, 14);
@@ -908,6 +944,7 @@ public class MainActivity extends Activity implements LocationListener {
         }
         addGap(body, 12);
         TextView logout = actionButton("Wyloguj się", false);
+        applyUi(logout, "more.logout", true);
         body.addView(logout, fullWidth());
         logout.setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setTitle("Wylogować się?")
@@ -942,6 +979,10 @@ public class MainActivity extends Activity implements LocationListener {
         admin.addView(create, fullWidth());
         create.setOnClickListener(v -> createTrip());
         addGap(admin, 12);
+        TextView openEditor = actionButton("🧩 Edytor wyglądu aplikacji", true);
+        admin.addView(openEditor, fullWidth());
+        openEditor.setOnClickListener(v -> openVisualEditor());
+        addGap(admin, 8);
         addAdminTrips(admin);
         buildAdminResetPanel(parent);
     }
@@ -1507,19 +1548,21 @@ public class MainActivity extends Activity implements LocationListener {
         double km = steps * stride / 100000.0;
         long calories = Math.round(steps * weight * 0.0005);
         long minutes = Math.round(steps / 100.0);
-        if (homeSteps != null) homeSteps.setText(fmt(steps));
-        if (homeDistance != null) homeDistance.setText(String.format(Locale.forLanguageTag("pl-PL"),"%.2f km",km));
-        if (homeCalories != null) homeCalories.setText(fmt(calories) + " kcal");
-        if (homeMinutes != null) homeMinutes.setText(fmt(minutes) + " min");
-        if (homeTotal != null) homeTotal.setText(fmt(Math.max(StepsStore.total(this),activitySnapshot.optLong("total_steps",0))));
+        if (homeSteps != null) { homeSteps.setText(fmt(steps)); applyUi(homeSteps, "home.steps", false); }
+        if (homeDistance != null) { homeDistance.setText(String.format(Locale.forLanguageTag("pl-PL"),"%.2f km",km)); applyUi(homeDistance, "home.distance", false); }
+        if (homeCalories != null) { homeCalories.setText(fmt(calories) + " kcal"); applyUi(homeCalories, "home.calories", false); }
+        if (homeMinutes != null) { homeMinutes.setText(fmt(minutes) + " min"); applyUi(homeMinutes, "home.minutes", false); }
+        if (homeTotal != null) { homeTotal.setText(fmt(Math.max(StepsStore.total(this),activitySnapshot.optLong("total_steps",0)))); applyUi(homeTotal, "home.total", false); }
         if (homeRecord != null) {
             JSONObject record = activitySnapshot.optJSONObject("record");
             homeRecord.setText(fmt(Math.max(StepsStore.record(this),record == null ? 0 : record.optLong("best_daily_steps"))));
+            applyUi(homeRecord, "home.record", false);
         }
         if (homeSensorStatus != null) {
             boolean ready = StepsStore.prefs(this).getBoolean("sensor_ready",false);
             String mode = StepsStore.prefs(this).getString("sensor_mode","");
             homeSensorStatus.setText(ready ? ("KROKOMIERZ AKTYWNY · " + (mode.contains("step") ? "CZUJNIK SYSTEMOWY" : "FILTR RUCHU")) : "OCZEKIWANIE NA CZUJNIK");
+            applyUi(homeSensorStatus, "home.sensorStatus", true);
         }
         if (mapRouteStatus != null && isRouteActive()) {
             long distance = StepsStore.prefs(this).getLong("active_route_distance_m",0);
@@ -1528,6 +1571,92 @@ public class MainActivity extends Activity implements LocationListener {
             mapRouteStatus.setText(String.format(Locale.forLanguageTag("pl-PL"),"Spacer w toku · %.2f km · %s kroków",distance/1000.0,fmt(routeSteps)));
             if (mapRouteButton != null) mapRouteButton.setText("Zakończ spacer");
         }
+    }
+
+    
+    private String uiPathForTab() {
+        if ("stats".equals(currentTab)) return "/native-stats";
+        if ("map".equals(currentTab)) return "/native-map";
+        if ("diary".equals(currentTab)) return "/native-diary";
+        if ("more".equals(currentTab)) return "/native-more";
+        return "/native-home";
+    }
+
+    private void loadCachedUiDocuments() {
+        SharedPreferences prefs = StepsStore.prefs(this);
+        for (String path : new String[]{"/native-home","/native-stats","/native-map","/native-diary","/native-more"}) {
+            try {
+                String raw = prefs.getString("ui_document_" + path, "");
+                if (!raw.isEmpty()) uiDocuments.put(path, new JSONObject(raw));
+            } catch (Exception ignored) { }
+        }
+    }
+
+    private void loadUiDocuments() {
+        if (token == null || token.isEmpty()) return;
+        io.execute(() -> {
+            Map<String, JSONObject> loaded = new HashMap<>();
+            String[] paths = {"/native-home","/native-stats","/native-map","/native-diary","/native-more"};
+            for (String path : paths) {
+                try {
+                    JSONObject response = NativeApi.requestAt(NativeApi.UI_EDITOR_URL,
+                            "/v1/ui-editor?path=" + Uri.encode(path), "GET", null, token);
+                    JSONObject document = response.optJSONObject("document");
+                    if (document != null && document.optJSONObject("elements") != null) loaded.put(path, document);
+                } catch (Exception ignored) { }
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || visualEditor != null) return;
+                SharedPreferences.Editor cache = StepsStore.prefs(this).edit();
+                for (Map.Entry<String, JSONObject> entry : loaded.entrySet()) {
+                    uiDocuments.put(entry.getKey(), entry.getValue());
+                    cache.putString("ui_document_" + entry.getKey(), entry.getValue().toString());
+                }
+                cache.apply();
+                if (contentFrame != null) showTab(currentTab);
+            });
+        });
+    }
+
+    private void applyUi(View view, String elementId, boolean allowText) {
+        if (view == null) return;
+        JSONObject document = uiDocuments.get(uiPathForTab());
+        JSONObject elements = document == null ? null : document.optJSONObject("elements");
+        JSONObject config = elements == null ? null : elements.optJSONObject("target:" + elementId);
+        if (config == null) return;
+        try {
+            JSONObject safeConfig = new JSONObject(config.toString());
+            if (!allowText) safeConfig.remove("text");
+            NativeVisualEditor.applyView(view, safeConfig, this);
+        } catch (Exception ignored) { }
+    }
+
+    private void openEditorHref(String href) {
+        if (href == null || href.trim().isEmpty()) return;
+        String value = href.trim();
+        if (value.startsWith("/")) {
+            if (value.startsWith("/stats")) showTab("stats");
+            else if (value.startsWith("/map")) showTab("map");
+            else if (value.startsWith("/diary")) showTab("diary");
+            else if (value.startsWith("/more") || value.startsWith("/settings")) showTab("more");
+            else showTab("home");
+        } else {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(value))); }
+            catch (Exception error) { toast("Nie można otworzyć tego adresu."); }
+        }
+    }
+
+    private void openVisualEditor() {
+        if (!isAdmin()) { toast("Brak uprawnień administratora."); return; }
+        if (visualEditor != null) return;
+        visualEditor = new NativeVisualEditor(this, token, saved -> {
+            NativeVisualEditor editor = visualEditor;
+            visualEditor = null;
+            if (editor != null) editor.destroy();
+            showTab("more");
+            if (saved) loadUiDocuments();
+        });
+        visualEditor.open();
     }
 
     private void loadTripsAfterStart() { if (isAdmin()) loadTrips(); }
@@ -1733,6 +1862,7 @@ public class MainActivity extends Activity implements LocationListener {
     }
 
     @Override protected void onDestroy() {
+        if (visualEditor != null) visualEditor.destroy();
         unregisterStepsReceiver();
         handler.removeCallbacks(liveUpdater);
         try { if (locationManager != null && locationUpdatesActive) locationManager.removeUpdates(this); } catch (Exception ignored) { }
@@ -1741,7 +1871,16 @@ public class MainActivity extends Activity implements LocationListener {
         super.onDestroy();
     }
 
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (visualEditor != null && visualEditor.onActivityResult(requestCode, resultCode, data)) return;
+    }
+
     @Override public void onBackPressed() {
+        if (visualEditor != null) {
+            visualEditor.onBackPressed();
+            return;
+        }
         if (!"home".equals(currentTab) && contentFrame != null) showTab("home");
         else super.onBackPressed();
     }
