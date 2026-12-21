@@ -183,30 +183,22 @@ public class StepCounterService extends Service implements SensorEventListener {
         // There is no 250-step batch rejection: Android legitimately batches sensor events.
         // This extreme ceiling protects local storage from corrupt sensor firmware data.
         if (delta > MAX_REASONABLE_DELTA) {
-            StepsStore.prefs(this).edit()
-                    .putLong("sensor_last", current)
-                    .putBoolean("sensor_initialized", true)
-                    .putLong("sensor_fallback_pending", 0L)
-                    .putLong("sensor_boot_count", bootCount)
-                    .putLong("sensor_fallback_boot", bootCount)
-                    .apply();
+            // Do not inflate totals from corrupt sensor firmware data.
+            StepsStore.applySensorCounterSample(this, current, bootCount, 0L);
             lastCounterEventAt = now;
             android.util.Log.w("AFMS-Pedometer", "Ignored implausible counter delta: " + delta);
             return;
         }
 
-        StepsStore.prefs(this).edit()
-                .putLong("sensor_last", current)
-                .putBoolean("sensor_initialized", true)
-                .putLong("sensor_fallback_pending", 0L)
-                .putLong("sensor_boot_count", bootCount)
-                .putLong("sensor_fallback_boot", bootCount)
-                .putLong("sensor_last_event_at", System.currentTimeMillis())
-                .apply();
-
+        // Baseline, fallback reconciliation and accepted steps are committed atomically.
+        StepsStore.applySensorCounterSample(this, current, bootCount, delta);
         lastCounterEventAt = now;
         SensorCheckpointWorker.maybeStore(this, current, bootCount);
-        if (delta > 0L) acceptSteps(delta);
+        if (delta > 0L) {
+            publishStepUpdate();
+            updateNotificationThrottled();
+            maybeSync(false);
+        }
         updateSensorHealth();
     }
 
@@ -232,17 +224,11 @@ public class StepCounterService extends Service implements SensorEventListener {
         long lastCounter = lastCounterEventAt == 0L ? serviceStartedAt : lastCounterEventAt;
         if (now - lastCounter < COUNTER_STALE_MS) return;
 
-        // The hardware counter has stopped updating. Count detector events provisionally.
-        acceptSteps(1L);
-        android.content.SharedPreferences prefs = StepsStore.prefs(this);
-        long oldPending = prefs.getLong("sensor_fallback_pending", 0L);
-        long pendingBoot = prefs.getLong("sensor_fallback_boot", -1L);
-        long boot = currentBootCount();
-        if (pendingBoot >= 0L && boot >= 0L && pendingBoot != boot) oldPending = 0L;
-        prefs.edit()
-                .putLong("sensor_fallback_pending", oldPending + 1L)
-                .putLong("sensor_fallback_boot", boot)
-                .apply();
+        // Commit the fallback step and its reconciliation offset in the same preference transaction.
+        StepsStore.addFallbackStep(this, currentBootCount());
+        publishStepUpdate();
+        updateNotificationThrottled();
+        maybeSync(false);
     }
 
     private void acceptSteps(long count) {
