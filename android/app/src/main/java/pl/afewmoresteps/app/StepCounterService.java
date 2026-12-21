@@ -13,24 +13,25 @@ import android.hardware.SensorManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.SystemClock;
+import android.provider.Settings;
 
 import java.util.concurrent.TimeUnit;
 
 /**
- * Low-power pedometer service.
+ * Foreground pedometer.
  *
- * Priority:
- *  1. Android STEP_DETECTOR (one hardware step event per step)
- *  2. Android STEP_COUNTER (cumulative hardware counter)
- *  3. Filtered accelerometer fallback (cadence + amplitude checks)
- *
- * There is intentionally no "count every strong shake" fallback.
+ * The cumulative Android STEP_COUNTER is the source of truth. STEP_DETECTOR is
+ * registered in parallel and is used only when the counter stops producing
+ * events. Detector fallback deltas are reconciled against the next cumulative
+ * counter sample, preventing normal double counting across sensor recovery.
  */
 public class StepCounterService extends Service implements SensorEventListener {
     private static final String CHANNEL = "afms_step_counter";
     private static final int NOTIFICATION_ID = 41;
     private static final long MIN_STEP_GAP_MS = 260;
-    private static final long MAX_STEP_GAP_MS = 1500;
+    private static final long MAX_STEP_GAP_MS = 2100;
+    private static final long COUNTER_STALE_MS = 2800;
+    private static final long MAX_REASONABLE_DELTA = 1_000_000L;
 
     private SensorManager manager;
     private Sensor stepDetector;
@@ -38,68 +39,81 @@ public class StepCounterService extends Service implements SensorEventListener {
     private Sensor linearAcceleration;
     private Sensor accelerometer;
 
+    private boolean counterRegistered;
+    private boolean detectorRegistered;
+    private boolean motionRegistered;
     private String sensorMode = "unavailable";
-    private long lastCounterValue = -1;
-    private long lastDetectorStepNs = 0;
-    private long lastUploadAt = 0;
-    private long lastNotificationUpdateAt = 0;
 
-    // Filtered accelerometer fallback state.
+    private long serviceStartedAt;
+    private long lastCounterEventAt;
+    private long lastDetectorStepNs;
+    private long lastUploadAt;
+    private long lastNotificationUpdateAt;
+
+    // Accelerometer-only fallback state.
     private float gravityX, gravityY, gravityZ;
-    private boolean gravityReady = false;
-    private float smoothDynamic = 0f;
-    private float peakValue = 0f;
-    private long peakTimeMs = 0;
-    private long lastFallbackPeakMs = 0;
-    private long previousIntervalMs = 0;
-    private int consistentIntervals = 0;
-    private float lastPeakGravityX, lastPeakGravityY, lastPeakGravityZ;
-    private boolean lastPeakHadGravity = false;
+    private boolean gravityReady;
+    private float smoothDynamic;
+    private float peakValue;
+    private long peakTimeMs;
+    private long lastFallbackPeakMs;
+    private long previousIntervalMs;
+    private int consistentIntervals;
 
     @Override public void onCreate() {
         super.onCreate();
+        serviceStartedAt = SystemClock.elapsedRealtime();
         createChannel();
         manager = (SensorManager) getSystemService(SENSOR_SERVICE);
         startAsForeground();
 
-        stepDetector = manager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
+        if (manager == null) {
+            saveSensorStatus(false, "unavailable");
+            updateNotification();
+            return;
+        }
+
         stepCounter = manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
+        stepDetector = manager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
         linearAcceleration = manager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION);
         accelerometer = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
 
-        boolean registered = false;
-
-        // Step detector gives a discrete event for each actual walking step.
+        // Register both hardware sensors. The cumulative counter stays authoritative.
+        if (stepCounter != null) {
+            counterRegistered = safeRegister(stepCounter, SensorManager.SENSOR_DELAY_NORMAL);
+        }
         if (stepDetector != null) {
-            registered = manager.registerListener(this, stepDetector, SensorManager.SENSOR_DELAY_NORMAL, 0);
-            if (registered) sensorMode = "step_detector";
+            detectorRegistered = safeRegister(stepDetector, SensorManager.SENSOR_DELAY_NORMAL);
         }
 
-        // If a detector isn't available, use Android's cumulative pedometer sensor.
-        if (!registered && stepCounter != null) {
-            registered = manager.registerListener(this, stepCounter, SensorManager.SENSOR_DELAY_NORMAL, 0);
-            if (registered) {
-                sensorMode = "step_counter";
-                lastCounterValue = StepsStore.prefs(this).getLong("sensor_last", -1);
-            }
+        if (counterRegistered) {
+            sensorMode = detectorRegistered ? "step_counter+step_detector_fallback" : "step_counter";
+        } else if (detectorRegistered) {
+            sensorMode = "step_detector";
+        } else {
+            Sensor motion = linearAcceleration != null ? linearAcceleration : accelerometer;
+            if (motion != null) motionRegistered = safeRegister(motion, SensorManager.SENSOR_DELAY_GAME);
+            if (motionRegistered) sensorMode = linearAcceleration != null ? "linear_accel_filtered" : "accel_filtered";
         }
 
-        // Last resort: filtered motion pattern detection, never raw impact counting.
-        if (!registered) {
-            Sensor motionSensor = linearAcceleration != null ? linearAcceleration : accelerometer;
-            if (motionSensor != null) {
-                registered = manager.registerListener(this, motionSensor, SensorManager.SENSOR_DELAY_GAME);
-                if (registered) sensorMode = linearAcceleration != null ? "linear_accel_filtered" : "accel_filtered";
-            }
-        }
-
-        StepsStore.prefs(this).edit()
-                .putBoolean("sensor_ready", registered)
-                .putString("sensor_mode", sensorMode)
-                .apply();
-
+        saveSensorStatus(counterRegistered || detectorRegistered || motionRegistered, sensorMode);
         updateNotification();
-        maybeSync(true);
+    }
+
+    private boolean safeRegister(Sensor sensor, int delay) {
+        try {
+            return manager != null && manager.registerListener(this, sensor, delay);
+        } catch (SecurityException | IllegalArgumentException error) {
+            return false;
+        }
+    }
+
+    private void saveSensorStatus(boolean ready, String mode) {
+        StepsStore.prefs(this).edit()
+                .putBoolean("sensor_ready", ready)
+                .putString("sensor_mode", mode)
+                .putLong("sensor_last_health_at", System.currentTimeMillis())
+                .apply();
     }
 
     private void startAsForeground() {
@@ -121,59 +135,103 @@ public class StepCounterService extends Service implements SensorEventListener {
     }
 
     @Override public void onSensorChanged(SensorEvent event) {
+        if (event == null || event.sensor == null || event.values == null || event.values.length == 0) return;
         int type = event.sensor.getType();
 
-        if (type == Sensor.TYPE_STEP_DETECTOR && "step_detector".equals(sensorMode)) {
-            long timestamp = event.timestamp;
-            if (lastDetectorStepNs == 0 || timestamp - lastDetectorStepNs >= MIN_STEP_GAP_MS * 1_000_000L) {
-                lastDetectorStepNs = timestamp;
-                StepsStore.add(this, 1);
-                publishStepUpdate();
-                updateNotificationThrottled();
-                maybeSync(false);
-            }
-            return;
-        }
-
-        if (type == Sensor.TYPE_STEP_COUNTER && "step_counter".equals(sensorMode)) {
+        if (type == Sensor.TYPE_STEP_COUNTER && counterRegistered) {
             handleHardwareCounter(event.values[0]);
             return;
         }
-
-        if (type == Sensor.TYPE_LINEAR_ACCELERATION || type == Sensor.TYPE_ACCELEROMETER) {
-            if ("linear_accel_filtered".equals(sensorMode) || "accel_filtered".equals(sensorMode)) {
-                handleFilteredMotion(event);
-            }
+        if (type == Sensor.TYPE_STEP_DETECTOR && detectorRegistered) {
+            handleDetectorStep(event.timestamp);
+            return;
+        }
+        if ((type == Sensor.TYPE_LINEAR_ACCELERATION || type == Sensor.TYPE_ACCELEROMETER) && motionRegistered) {
+            handleFilteredMotion(event);
         }
     }
 
     private void handleHardwareCounter(float rawValue) {
+        if (Float.isNaN(rawValue) || Float.isInfinite(rawValue) || rawValue < 0f) return;
         long current = Math.round(rawValue);
-        if (lastCounterValue < 0 || current < lastCounterValue) {
-            // First sample, or the phone rebooted and the hardware counter reset.
-            lastCounterValue = current;
-            StepsStore.prefs(this).edit().putLong("sensor_last", current).apply();
+        long now = SystemClock.elapsedRealtime();
+        long bootCount = currentBootCount();
+
+        android.content.SharedPreferences prefs = StepsStore.prefs(this);
+        boolean initialized = prefs.getBoolean("sensor_initialized", false);
+        long previous = prefs.getLong("sensor_last", -1L);
+        long storedBoot = prefs.getLong("sensor_boot_count", -1L);
+        long pendingFallback = prefs.getLong("sensor_fallback_pending", 0L);
+        long pendingBoot = prefs.getLong("sensor_fallback_boot", -1L);
+
+        // First installation establishes a baseline; same-boot restarts recover missed events.
+        long delta = StepCounterMath.counterDelta(initialized, previous, current,
+                storedBoot, bootCount, pendingFallback, pendingBoot);
+
+        // There is no 250-step batch rejection: Android legitimately batches sensor events.
+        // This extreme ceiling protects local storage from corrupt sensor firmware data.
+        if (delta > MAX_REASONABLE_DELTA) {
+            // Do not inflate totals from corrupt sensor firmware data.
+            StepsStore.applySensorCounterSample(this, current, bootCount, 0L);
+            lastCounterEventAt = now;
+            android.util.Log.w("AFMS-Pedometer", "Ignored implausible counter delta: " + delta);
             return;
         }
 
-        long delta = current - lastCounterValue;
-        lastCounterValue = current;
-        StepsStore.prefs(this).edit().putLong("sensor_last", current).apply();
-
-        // Counter events may be batched. Reject impossible jumps rather than inflating totals.
-        if (delta > 0 && delta <= 250) {
-            StepsStore.add(this, delta);
+        // Baseline, fallback reconciliation and accepted steps are committed atomically.
+        StepsStore.applySensorCounterSample(this, current, bootCount, delta);
+        lastCounterEventAt = now;
+        SensorCheckpointWorker.maybeStore(this, current, bootCount);
+        if (delta > 0L) {
             publishStepUpdate();
             updateNotificationThrottled();
             maybeSync(false);
         }
+        updateSensorHealth();
+    }
+
+    private long currentBootCount() {
+        try {
+            return Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+        } catch (Exception ignored) {
+            return -1L;
+        }
+    }
+
+    private void handleDetectorStep(long timestampNs) {
+        if (timestampNs <= 0L) return;
+        if (lastDetectorStepNs != 0L && timestampNs - lastDetectorStepNs < MIN_STEP_GAP_MS * 1_000_000L) return;
+        lastDetectorStepNs = timestampNs;
+
+        if (!counterRegistered) {
+            acceptSteps(1L);
+            return;
+        }
+
+        long now = SystemClock.elapsedRealtime();
+        long lastCounter = lastCounterEventAt == 0L ? serviceStartedAt : lastCounterEventAt;
+        if (now - lastCounter < COUNTER_STALE_MS) return;
+
+        // Commit the fallback step and its reconciliation offset in the same preference transaction.
+        StepsStore.addFallbackStep(this, currentBootCount());
+        publishStepUpdate();
+        updateNotificationThrottled();
+        maybeSync(false);
+    }
+
+    private void acceptSteps(long count) {
+        if (count <= 0L) return;
+        StepsStore.add(this, count);
+        publishStepUpdate();
+        updateNotificationThrottled();
+        maybeSync(false);
     }
 
     private void handleFilteredMotion(SensorEvent event) {
         float dynamic;
         if (event.sensor.getType() == Sensor.TYPE_LINEAR_ACCELERATION) {
             float x = event.values[0], y = event.values[1], z = event.values[2];
-            dynamic = (float) Math.sqrt(x*x + y*y + z*z);
+            dynamic = (float) Math.sqrt(x * x + y * y + z * z);
         } else {
             float x = event.values[0], y = event.values[1], z = event.values[2];
             if (!gravityReady) {
@@ -185,84 +243,60 @@ public class StepCounterService extends Service implements SensorEventListener {
             gravityY = 0.88f * gravityY + 0.12f * y;
             gravityZ = 0.88f * gravityZ + 0.12f * z;
             float dx = x - gravityX, dy = y - gravityY, dz = z - gravityZ;
-            dynamic = (float) Math.sqrt(dx*dx + dy*dy + dz*dz);
+            dynamic = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
         }
 
-        smoothDynamic = 0.68f * smoothDynamic + 0.32f * dynamic;
+        smoothDynamic = 0.72f * smoothDynamic + 0.28f * dynamic;
         long now = event.timestamp / 1_000_000L;
 
         if (smoothDynamic > peakValue) {
             peakValue = smoothDynamic;
             peakTimeMs = now;
-            return;
-        }
-
-        // A peak is accepted only after it has clearly fallen, and only if it was large enough.
-        if (peakValue > 0f && now - peakTimeMs >= 70 && smoothDynamic < peakValue * 0.68f) {
+        } else if (peakValue > 0.85f && now - peakTimeMs >= 65L && smoothDynamic < peakValue * 0.72f) {
             float amplitude = peakValue;
             long time = peakTimeMs;
             peakValue = 0f;
-            if (amplitude >= 1.45f) acceptFallbackPeak(time);
+            if (amplitude >= 0.95f) acceptFallbackPeak(time);
+        } else if (peakValue > 0f && now - peakTimeMs > 320L) {
+            peakValue = 0f;
         }
     }
 
     private void acceptFallbackPeak(long peakAt) {
-        if (lastFallbackPeakMs == 0) {
+        if (lastFallbackPeakMs == 0L) {
             lastFallbackPeakMs = peakAt;
-            if (gravityReady) {
-                lastPeakGravityX = gravityX; lastPeakGravityY = gravityY; lastPeakGravityZ = gravityZ;
-                lastPeakHadGravity = true;
-            }
+            previousIntervalMs = 0L;
+            consistentIntervals = 0;
             return;
         }
 
         long interval = peakAt - lastFallbackPeakMs;
         if (interval < MIN_STEP_GAP_MS || interval > MAX_STEP_GAP_MS) {
             lastFallbackPeakMs = peakAt;
-            previousIntervalMs = 0;
+            previousIntervalMs = 0L;
             consistentIntervals = 0;
             return;
         }
 
-        // A pocket/waistband phone keeps a fairly stable gravity direction.
-        // Large orientation swings are a strong sign of hand shaking, not walking.
-        if (gravityReady && lastPeakHadGravity) {
-            double a = Math.sqrt(lastPeakGravityX*lastPeakGravityX + lastPeakGravityY*lastPeakGravityY + lastPeakGravityZ*lastPeakGravityZ);
-            double b = Math.sqrt(gravityX*gravityX + gravityY*gravityY + gravityZ*gravityZ);
-            if (a > 1 && b > 1) {
-                double dot = (lastPeakGravityX*gravityX + lastPeakGravityY*gravityY + lastPeakGravityZ*gravityZ) / (a*b);
-                if (dot < 0.48) {
-                    lastFallbackPeakMs = peakAt;
-                    previousIntervalMs = 0;
-                    consistentIntervals = 0;
-                    lastPeakGravityX = gravityX; lastPeakGravityY = gravityY; lastPeakGravityZ = gravityZ;
-                    return;
-                }
-            }
-        }
-
-        boolean cadenceStable = previousIntervalMs == 0 ||
-                Math.abs(interval - previousIntervalMs) <= Math.max(240, previousIntervalMs * 0.38);
-
-        if (cadenceStable) {
+        boolean stable = previousIntervalMs == 0L ||
+                Math.abs(interval - previousIntervalMs) <= Math.max(300L, previousIntervalMs * 0.45f);
+        if (stable) {
             consistentIntervals++;
-            // Require at least two consecutive, walking-like cycles before counting.
-            if (consistentIntervals >= 2) {
-                StepsStore.add(this, 1);
-                publishStepUpdate();
-                updateNotificationThrottled();
-                maybeSync(false);
-            }
+            // Start counting after the first walking-like interval; reject isolated impacts.
+            if (consistentIntervals >= 1) acceptSteps(1L);
         } else {
             consistentIntervals = 0;
         }
-
         previousIntervalMs = interval;
         lastFallbackPeakMs = peakAt;
-        if (gravityReady) {
-            lastPeakGravityX = gravityX; lastPeakGravityY = gravityY; lastPeakGravityZ = gravityZ;
-            lastPeakHadGravity = true;
-        }
+    }
+
+    private void updateSensorHealth() {
+        StepsStore.prefs(this).edit()
+                .putLong("sensor_last_health_at", System.currentTimeMillis())
+                .putString("sensor_mode", sensorMode)
+                .putBoolean("sensor_ready", counterRegistered || detectorRegistered || motionRegistered)
+                .apply();
     }
 
     private void publishStepUpdate() {
@@ -286,7 +320,8 @@ public class StepCounterService extends Service implements SensorEventListener {
                     CHANNEL, "Licznik kroków", NotificationManager.IMPORTANCE_LOW);
             channel.setDescription("Automatyczne zliczanie kroków przez czujnik telefonu");
             channel.setShowBadge(false);
-            ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(channel);
+            NotificationManager notificationManager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (notificationManager != null) notificationManager.createNotificationChannel(channel);
         }
     }
 
@@ -297,9 +332,10 @@ public class StepCounterService extends Service implements SensorEventListener {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL)
                 : new Notification.Builder(this);
+        long today = StepsStore.today(this);
         return builder
                 .setContentTitle("A Few More Steps")
-                .setContentText("Krokomierz działa w tle · " + StepsStore.today(this) + " kroków dzisiaj")
+                .setContentText("Krokomierz działa w tle · " + today + " kroków dzisiaj")
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
                 .setContentIntent(pi)
                 .setOngoing(true)
@@ -311,7 +347,7 @@ public class StepCounterService extends Service implements SensorEventListener {
 
     private void updateNotificationThrottled() {
         long now = SystemClock.elapsedRealtime();
-        if (now - lastNotificationUpdateAt >= 5000) {
+        if (now - lastNotificationUpdateAt >= 3000L) {
             lastNotificationUpdateAt = now;
             updateNotification();
         }
@@ -319,15 +355,17 @@ public class StepCounterService extends Service implements SensorEventListener {
 
     private void updateNotification() {
         lastNotificationUpdateAt = SystemClock.elapsedRealtime();
-        NotificationManager manager = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-        if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
+        NotificationManager notificationManager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (notificationManager != null) notificationManager.notify(NOTIFICATION_ID, buildNotification());
     }
 
     @Override public void onAccuracyChanged(Sensor sensor, int accuracy) { }
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override public void onDestroy() {
-        if (manager != null) manager.unregisterListener(this);
+        if (manager != null) {
+            try { manager.unregisterListener(this); } catch (Exception ignored) { }
+        }
         maybeSync(true);
         super.onDestroy();
     }

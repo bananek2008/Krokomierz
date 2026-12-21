@@ -18,6 +18,15 @@ public final class StepsStore {
     public static long record(Context c) { return prefs(c).getLong("record", 0); }
 
     public static void add(Context c, long delta) {
+        addInternal(c, delta, -1L, false);
+    }
+
+    /** Adds a detector fallback step and its reconciliation offset atomically. */
+    public static void addFallbackStep(Context c, long bootCount) {
+        addInternal(c, 1L, bootCount, true);
+    }
+
+    private static void addInternal(Context c, long delta, long bootCount, boolean fallback) {
         if (delta <= 0) return;
         SharedPreferences p = prefs(c);
         String key = "day_" + todayKey();
@@ -32,6 +41,42 @@ public final class StepsStore {
                 .putString("last_step_at", String.valueOf(System.currentTimeMillis()));
         if (day > oldRecord) {
             edit.putString("record_date", new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()));
+        }
+        if (fallback) {
+            long pending = p.getLong("sensor_fallback_pending", 0L);
+            long previousBoot = p.getLong("sensor_fallback_boot", -1L);
+            if (bootCount >= 0L && previousBoot >= 0L && previousBoot != bootCount) pending = 0L;
+            edit.putLong("sensor_fallback_pending", pending + delta)
+                    .putLong("sensor_fallback_boot", bootCount);
+        }
+        edit.apply();
+    }
+
+    /**
+     * Atomically advances the hardware sensor baseline and applies the reconciled
+     * delta. A process death cannot persist the new baseline while losing its steps.
+     */
+    public static void applySensorCounterSample(Context c, long sensorTotal, long bootCount, long delta) {
+        SharedPreferences p = prefs(c);
+        SharedPreferences.Editor edit = p.edit()
+                .putLong("sensor_last", Math.max(0L, sensorTotal))
+                .putBoolean("sensor_initialized", true)
+                .putLong("sensor_boot_count", bootCount)
+                .putLong("sensor_fallback_pending", 0L)
+                .putLong("sensor_fallback_boot", bootCount)
+                .putLong("sensor_last_event_at", System.currentTimeMillis());
+        if (delta > 0L) {
+            String key = "day_" + todayKey();
+            long day = p.getLong(key, 0L) + delta;
+            long total = p.getLong("lifetime", 0L) + delta;
+            long oldRecord = p.getLong("record", 0L);
+            edit.putLong(key, day)
+                    .putLong("lifetime", total)
+                    .putLong("record", Math.max(oldRecord, day))
+                    .putString("last_step_at", String.valueOf(System.currentTimeMillis()));
+            if (day > oldRecord) {
+                edit.putString("record_date", new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()));
+            }
         }
         edit.apply();
     }
