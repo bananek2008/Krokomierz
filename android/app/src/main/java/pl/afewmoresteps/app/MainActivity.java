@@ -145,6 +145,7 @@ public class MainActivity extends Activity implements LocationListener {
     private StepBarChart stepChart;
     private boolean stepsReceiverRegistered = false;
     private final Map<String, JSONObject> uiDocuments = new HashMap<>();
+    private final Map<String, View> uiTargetViews = new HashMap<>();
     private NativeVisualEditor visualEditor;
     private final List<TextView> historyStepLabels = new ArrayList<>();
     private final List<String> historyStepDates = new ArrayList<>();
@@ -474,6 +475,7 @@ public class MainActivity extends Activity implements LocationListener {
     private void showTab(String tab) {
         if (contentFrame == null) return;
         currentTab = tab;
+        uiTargetViews.clear();
         if (!"stats".equals(tab)) stepChart = null;
         populateBottomNav();
         View screen;
@@ -486,7 +488,7 @@ public class MainActivity extends Activity implements LocationListener {
         }
         if (screen instanceof ScrollView) {
             NativeVisualEditor.appendRuntimeElements(this, pageBody((ScrollView) screen),
-                    uiDocuments.get(uiPathForTab()), this::openEditorHref);
+                    uiDocuments.get(uiPathForTab()), uiTargetViews, this::openEditorHref);
         }
         contentFrame.removeAllViews();
         contentFrame.addView(screen, new FrameLayout.LayoutParams(-1, -1));
@@ -1624,6 +1626,8 @@ public class MainActivity extends Activity implements LocationListener {
         JSONObject elements = document == null ? null : document.optJSONObject("elements");
         JSONObject config = elements == null ? null : elements.optJSONObject("target:" + elementId);
         if (config == null) return;
+        uiTargetViews.put(elementId, view);
+        uiTargetViews.put("target:" + elementId, view);
         try {
             JSONObject safeConfig = new JSONObject(config.toString());
             if (!allowText) safeConfig.remove("text");
