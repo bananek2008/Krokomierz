@@ -790,27 +790,71 @@ public final class NativeVisualEditor {
     private void save(boolean closeAfter) { save(closeAfter, null); }
 
     public static void applyView(View view, JSONObject item, Activity context) {
-        if (view == null || item == null) return;
+        if (view == null || item == null || context == null) return;
         view.setVisibility(item.optBoolean("hidden") ? View.GONE : View.VISIBLE);
         JSONObject style = item.optJSONObject("style");
+        if (style != null) {
+            if (style.has("opacity")) view.setAlpha(parseOpacity(style));
+            if (style.has("rotate")) {
+                try { view.setRotation(Float.parseFloat(style.optString("rotate"))); } catch (Exception ignored) { }
+            }
+            if (style.has("scale")) {
+                try {
+                    float scale = Math.max(0.25f, Math.min(3f, Float.parseFloat(style.optString("scale"))));
+                    view.setScaleX(scale); view.setScaleY(scale);
+                } catch (Exception ignored) { }
+            }
+            if (style.has("translate")) {
+                String[] xy = style.optString("translate").split(",");
+                if (xy.length == 2) {
+                    try {
+                        view.setTranslationX(dpStatic(context, Float.parseFloat(xy[0].trim())));
+                        view.setTranslationY(dpStatic(context, Float.parseFloat(xy[1].trim())));
+                    } catch (Exception ignored) { }
+                }
+            }
+            if (style.has("backgroundColor") || style.has("borderColor")) {
+                int bg = parseColor(style.optString("backgroundColor", null), Color.TRANSPARENT);
+                int border = parseColor(style.optString("borderColor", null), Color.TRANSPARENT);
+                int borderWidth = parseDimension(style.optString("borderWidth", "1"), 1);
+                view.setBackground(roundStatic(context, bg, parseRadius(style), border, borderWidth));
+            }
+            ViewGroup.LayoutParams lp = view.getLayoutParams();
+            if (lp != null && (style.has("width") || style.has("height"))) {
+                if (style.has("width")) lp.width = dpStatic(context, parseDimension(style.optString("width"), lp.width));
+                if (style.has("height")) lp.height = dpStatic(context, parseDimension(style.optString("height"), lp.height));
+                view.setLayoutParams(lp);
+            }
+        }
         if (view instanceof TextView) {
             TextView text = (TextView) view;
             if (item.has("text") && !item.optString("text", "").isEmpty()) text.setText(item.optString("text"));
             if (style != null) {
-                text.setTextColor(parseColor(style.optString("color", null), text.getCurrentTextColor()));
-                text.setTextSize(parseSize(style));
-                text.setAlpha(parseOpacity(style));
-                text.setGravity("center".equalsIgnoreCase(style.optString("textAlign")) ? Gravity.CENTER :
-                        "right".equalsIgnoreCase(style.optString("textAlign")) ? Gravity.RIGHT | Gravity.CENTER_VERTICAL : text.getGravity());
-                int bg = parseColor(style.optString("backgroundColor", null), Color.TRANSPARENT);
-                int border = parseColor(style.optString("borderColor", null), Color.TRANSPARENT);
-                text.setBackground(round(bg, parseRadius(style), border));
-                if (style.has("fontWeight") && "bold".equalsIgnoreCase(style.optString("fontWeight"))) text.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+                if (style.has("color")) text.setTextColor(parseColor(style.optString("color", null), text.getCurrentTextColor()));
+                if (style.has("fontSize")) text.setTextSize(parseSize(style));
+                if (style.has("textAlign")) {
+                    String alignment = style.optString("textAlign", "");
+                    text.setGravity("center".equalsIgnoreCase(alignment) ? Gravity.CENTER :
+                            "right".equalsIgnoreCase(alignment) ? Gravity.RIGHT | Gravity.CENTER_VERTICAL :
+                            "left".equalsIgnoreCase(alignment) ? Gravity.LEFT | Gravity.CENTER_VERTICAL : text.getGravity());
+                }
+                if (style.has("fontWeight")) {
+                    text.setTypeface(Typeface.DEFAULT, "bold".equalsIgnoreCase(style.optString("fontWeight"))
+                            ? Typeface.BOLD : Typeface.NORMAL);
+                }
+                if (style.has("letterSpacing")) {
+                    try { text.setLetterSpacing(Float.parseFloat(style.optString("letterSpacing"))); } catch (Exception ignored) { }
+                }
+                if (style.has("padding")) {
+                    int padding = dpStatic(context, parseDimension(style.optString("padding"), 0));
+                    text.setPadding(padding, padding, padding, padding);
+                }
             }
         } else if (view instanceof ImageView) {
             ImageView imageView = (ImageView) view;
             Bitmap bitmap = decodeImage(item.optString("image", ""));
             if (bitmap != null) imageView.setImageBitmap(bitmap);
+            if (style != null && style.has("objectFit")) imageView.setScaleType(imageScale(style.optString("objectFit")));
         }
     }
 
@@ -993,10 +1037,15 @@ public final class NativeVisualEditor {
     private int dp(float v) { return dpStatic(activity, v); }
     private static int dpStatic(Activity context, float v) { return Math.round(v * context.getResources().getDisplayMetrics().density); }
     private static GradientDrawable roundStatic(Activity context, int color, int radius, int stroke) {
+        return roundStatic(context, color, radius, stroke, 1);
+    }
+    private static GradientDrawable roundStatic(Activity context, int color, int radius, int stroke, int strokeWidth) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
         drawable.setCornerRadius(dpStatic(context, radius));
-        if (stroke != Color.TRANSPARENT) drawable.setStroke(dpStatic(context, 1), stroke);
+        if (stroke != Color.TRANSPARENT && strokeWidth > 0) {
+            drawable.setStroke(dpStatic(context, strokeWidth), stroke);
+        }
         return drawable;
     }
     private float getDensity() { return activity.getResources().getDisplayMetrics().density; }
@@ -1011,6 +1060,12 @@ public final class NativeVisualEditor {
     private static int parseColor(String value, int fallback) {
         try { return value == null || value.trim().isEmpty() ? fallback : Color.parseColor(value.trim()); }
         catch (Exception ignored) { return fallback; }
+    }
+    private static int parseDimension(String value, int fallback) {
+        try {
+            String normalized = value == null ? "" : value.trim().replace("dp", "").replace("px", "").replace("sp", "");
+            return Integer.parseInt(normalized);
+        } catch (Exception ignored) { return fallback; }
     }
     private static int parseSize(JSONObject style) {
         if (style == null) return 16;
