@@ -205,6 +205,7 @@ public class StepCounterService extends Service implements SensorEventListener {
                 .apply();
 
         lastCounterEventAt = now;
+        SensorCheckpointWorker.maybeStore(this, current, bootCount);
         if (delta > 0L) acceptSteps(delta);
         updateSensorHealth();
     }
