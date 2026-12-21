@@ -1729,7 +1729,8 @@ public class MainActivity extends Activity implements LocationListener {
             visualEditor = null;
             if (editor != null) editor.destroy();
             showTab("more");
-            if (saved) loadUiDocuments();
+            // Reload even when the editor was saved before it was closed.
+            loadUiDocuments();
         });
         visualEditor.open();
     }
