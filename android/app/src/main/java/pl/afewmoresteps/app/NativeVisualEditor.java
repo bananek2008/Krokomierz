@@ -804,8 +804,10 @@ public final class NativeVisualEditor {
                 View targetView = views.containsKey(target) ? views.get(target) :
                         targetViews == null ? null : targetViews.get(target);
                 if (ACTIONS.contains(action) && targetView != null) {
-                    JSONObject targetConfig = data.get(target);
-                    boolean hidden = targetConfig != null && targetConfig.optBoolean("hidden");
+                    JSONObject targetConfig = elements.optJSONObject(target);
+                    boolean hidden = targetConfig != null
+                            ? targetConfig.optBoolean("hidden")
+                            : targetView.getVisibility() != View.VISIBLE;
                     boolean hide = "close".equals(action) || ("toggle".equals(action) && !hidden);
                     if (targetConfig != null) {
                         try { targetConfig.put("hidden", hide); } catch (JSONException ignored) { }
