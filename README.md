@@ -4,14 +4,16 @@ Natywna aplikacja Android. Główny identyfikator pakietu: `pl.afewmoresteps.app
 
 ## Funkcje
 
-- krokomierz działający w tle z czujnikiem systemowym i filtrowanym trybem zapasowym;
+- krokomierz działający w tle: systemowy licznik kroków jako źródło prawdy, detektor jako rezerwa oraz filtrowany akcelerometr dla urządzeń bez czujników kroków;
+- odzyskiwanie pomiarów po restarcie procesu i telefonu, rozliczanie kroków detektora przy powrocie licznika skumulowanego oraz atomowy zapis punktów kontrolnych;
 - natychmiastowe przekazywanie zaakceptowanych kroków do otwartej aplikacji;
 - płynne odświeżanie wyniku na ekranie głównym i w statystykach bez czekania na synchronizację;
 - dzienny wynik, suma, rekord, dystans, kalorie, aktywny czas, statystyki i wykres;
 - dopasowanie interfejsu do bezpiecznego obszaru Androida (pasek stanu, wycięcia i nawigacja);
 - mapa, zapisane miejsca, rejestrowanie tras, dziennik i osiągnięcia;
 - rejestracja i logowanie e-mail/hasło;
-- panel administratora.
+- panel administratora;
+- natywny edytor wyglądu aplikacji dla administratora: teksty, grafiki, przyciski, panele, kształty, warstwy, pozycje, rozmiary, kolory, akcje, animacje, cofanie/ponawianie i zapis konfiguracji ekranów w bazie.
 
 ## Kompilacja i pobieranie APK
 
@@ -41,7 +43,7 @@ W ustawieniach repozytorium GitHub → Settings → Secrets and variables → Ac
 
 Klucza prywatnego ani haseł nie wolno umieszczać w publicznym repozytorium.
 
-## Reset administratora
+## Edytor wyglądu aplikacji\n\nEdytor jest dostępny wyłącznie w panelu administratora w zakładce „Więcej”. Obsługuje pięć ekranów: start, statystyki, mapa, dziennik i więcej. Zmiany istniejących elementów są zapisane jako konfiguracja `target:<id>`, a nowe elementy mają własne pozycje i warstwy. Konfiguracje są przechowywane globalnie w tabeli `app_ui_documents` i pobierane przez wszystkich zalogowanych użytkowników. Backend edytora znajduje się w `backend/afmsui/` i działa jako Neon Function `afmsui`; zapis wymaga aktywnej sesji administratora.\n\nWłasne grafiki są przechowywane jako skompresowane obrazy w dokumencie ekranu. Aby zachować szybkość pobierania i limity żądań, edytor zmniejsza duże obrazy przed zapisem.\n\n## Reset administratora
 
 Interfejs zawiera trzy tryby: dzienny reset kroków, reset wszystkich kroków oraz reset całego konta bez usuwania konta, sesji ani roli administratora. Każda operacja wymaga kodu i dodatkowego potwierdzenia.
 
@@ -50,5 +52,5 @@ Kod backendu znajduje się w `backend/afmsreset/`. Funkcja Neon `afmsreset` jest
 ## Struktura
 
 - `android/` — kompletny projekt natywnej aplikacji Android;
-- `backend/afmsreset/` — backend resetów administratora dla Neon;
+- `backend/afmsreset/` — backend resetów administratora dla Neon;\n- `backend/afmsui/` — backend edytora wyglądu i punktów kontrolnych czujnika;
 - `.github/workflows/android.yml` — kompilacja, artefakt Preview i warunkowe publikowanie Release.
