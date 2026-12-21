@@ -191,13 +191,16 @@ public final class NativeVisualEditor {
                     "home.recordCard","home.record","home.recordLabel","home.recordDescription","home.quickCard","home.quickTitle","home.quickDescription",
                     "home.statsButton","home.mapButton","home.citiesCard"};
         } else if ("/native-stats".equals(page)) {
-            ids = new String[]{"stats.title","stats.subtitle","stats.logo","stats.summaryCard","stats.summary","stats.today","stats.week","stats.month","stats.total","stats.record","stats.chartCard","stats.historyCard"};
+            ids = new String[]{"stats.title","stats.subtitle","stats.logo","stats.summaryCard","stats.summary","stats.today","stats.week","stats.month","stats.total","stats.record","stats.chartCard","stats.chartTitle","stats.chartDescription","stats.historyCard","stats.historyTitle","stats.historyDescription"};
         } else if ("/native-map".equals(page)) {
-            ids = new String[]{"map.title","map.subtitle","map.logo","map.routeCard","map.routeButton","map.routeStatus","map.mapCard","map.citiesCard","map.placesCard","map.routesCard"};
+            ids = new String[]{"map.title","map.subtitle","map.logo","map.routeCard","map.routeTitle","map.routeButton","map.routeStatus","map.mapCard","map.mapTitle","map.locateButton","map.mapHint","map.citiesCard","map.citiesTitle","map.citiesDescription","map.addCityButton","map.placesCard","map.placesTitle","map.routesCard","map.routesTitle"};
         } else if ("/native-diary".equals(page)) {
-            ids = new String[]{"diary.title","diary.subtitle","diary.logo","diary.formCard","diary.saveButton","diary.entriesCard"};
+            ids = new String[]{"diary.title","diary.subtitle","diary.logo","diary.formCard","diary.formTitle","diary.saveButton","diary.entriesCard","diary.entriesTitle"};
         } else {
-            ids = new String[]{"more.title","more.subtitle","more.logo","more.accountCard","more.settingsCard","more.settings","more.awardsCard","more.achievements","more.logout","more.adminCard"};
+            ids = new String[]{"more.title","more.subtitle","more.logo","more.accountCard","more.accountTitle","more.accountEmail","more.accountRole",
+                    "more.settingsCard","more.settings","more.settingsDescription","more.strideLabel","more.weightLabel","more.lowPowerSwitch",
+                    "more.notificationsSwitch","more.saveSettingsButton","more.awardsCard","more.achievements","more.logout",
+                    "more.adminCard","more.adminTitle","more.adminDescription","more.createTripButton","more.openEditorButton","more.resetButton"};
         }
         for (String id : ids) {
             if (target.has("target:" + id)) continue;
