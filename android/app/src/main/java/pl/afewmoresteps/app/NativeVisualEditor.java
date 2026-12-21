@@ -178,18 +178,19 @@ public final class NativeVisualEditor {
     private void seedTargetElements(JSONObject target, String page) {
         String[] ids;
         if ("/native-home".equals(page)) {
-            ids = new String[]{"home.title","home.subtitle","home.logo","home.heroLabel","home.steps","home.stepsLabel","home.sensorStatus",
+            ids = new String[]{"home.title","home.subtitle","home.logo","home.heroCard","home.heroLabel","home.steps","home.stepsLabel","home.sensorStatus",
                     "home.distance","home.distance.label","home.distance.card","home.calories","home.calories.label","home.calories.card",
-                    "home.minutes","home.minutes.label","home.minutes.card","home.total","home.totalLabel","home.totalDescription",
-                    "home.record","home.recordLabel","home.recordDescription","home.quickTitle","home.quickDescription","home.statsButton","home.mapButton"};
+                    "home.minutes","home.minutes.label","home.minutes.card","home.totalCard","home.total","home.totalLabel","home.totalDescription",
+                    "home.recordCard","home.record","home.recordLabel","home.recordDescription","home.quickCard","home.quickTitle","home.quickDescription",
+                    "home.statsButton","home.mapButton","home.citiesCard"};
         } else if ("/native-stats".equals(page)) {
-            ids = new String[]{"stats.title","stats.subtitle","stats.logo","stats.summary","stats.today","stats.week","stats.month","stats.total","stats.record"};
+            ids = new String[]{"stats.title","stats.subtitle","stats.logo","stats.summaryCard","stats.summary","stats.today","stats.week","stats.month","stats.total","stats.record","stats.chartCard","stats.historyCard"};
         } else if ("/native-map".equals(page)) {
-            ids = new String[]{"map.title","map.subtitle","map.logo","map.routeButton","map.routeStatus"};
+            ids = new String[]{"map.title","map.subtitle","map.logo","map.routeCard","map.routeButton","map.routeStatus","map.mapCard","map.citiesCard","map.placesCard","map.routesCard"};
         } else if ("/native-diary".equals(page)) {
-            ids = new String[]{"diary.title","diary.subtitle","diary.logo","diary.saveButton"};
+            ids = new String[]{"diary.title","diary.subtitle","diary.logo","diary.formCard","diary.saveButton","diary.entriesCard"};
         } else {
-            ids = new String[]{"more.title","more.subtitle","more.logo","more.settings","more.achievements","more.logout"};
+            ids = new String[]{"more.title","more.subtitle","more.logo","more.accountCard","more.settingsCard","more.settings","more.awardsCard","more.achievements","more.logout","more.adminCard"};
         }
         for (String id : ids) {
             if (target.has("target:" + id)) continue;
