@@ -548,7 +548,7 @@ public class MainActivity extends Activity implements LocationListener {
         applyUi(heroLabel, "home.heroLabel", true);
         homeSteps = addText(hero, fmt(currentTodaySteps()), 56, MINT, true);
         homeSteps.setLetterSpacing(-0.04f);
-        applyUi(homeSteps, "home.steps", false);
+        applyUiDynamicText(homeSteps, "home.steps");
         TextView stepLabel = addText(hero, "kroków dzisiaj", 14, MUTED, false);
         applyUi(stepLabel, "home.stepsLabel", true);
         addGap(hero, 12);
@@ -572,11 +572,11 @@ public class MainActivity extends Activity implements LocationListener {
         totals.addView(recordCard, rc);
         applyUi(addText(totalCard, "ŁĄCZNIE", 10, MUTED, true), "home.totalLabel", true);
         homeTotal = addText(totalCard, fmt(StepsStore.total(this)), 24, WHITE, true);
-        applyUi(homeTotal, "home.total", false);
+        applyUiDynamicText(homeTotal, "home.total");
         applyUi(addText(totalCard, "zarejestrowanych kroków", 10, MUTED, false), "home.totalDescription", true);
         applyUi(addText(recordCard, "TWÓJ REKORD", 10, MUTED, true), "home.recordLabel", true);
         homeRecord = addText(recordCard, fmt(StepsStore.record(this)), 24, WHITE, true);
-        applyUi(homeRecord, "home.record", false);
+        applyUiDynamicText(homeRecord, "home.record");
         applyUi(addText(recordCard, "najwięcej w jeden dzień", 10, MUTED, false), "home.recordDescription", true);
 
         addGap(body, 14);
@@ -593,10 +593,10 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, dp(46), 1);
         mp.leftMargin = dp(8);
         quickRow.addView(mapBtn, mp);
-        applyUi(statsBtn, "home.statsButton", true);
-        applyUi(mapBtn, "home.mapButton", true);
         statsBtn.setOnClickListener(v -> showTab("stats"));
         mapBtn.setOnClickListener(v -> showTab("map"));
+        applyUi(statsBtn, "home.statsButton", true);
+        applyUi(mapBtn, "home.mapButton", true);
 
         addGap(body, 14);
         LinearLayout citiesCard = card();
@@ -627,7 +627,7 @@ public class MainActivity extends Activity implements LocationListener {
         TextView caption = addText(block, label, 10, MUTED, false);
         if (elementId != null) {
             applyUi(block, elementId + ".card", false);
-            applyUi(v, elementId, false);
+            applyUiDynamicText(v, elementId);
             applyUi(caption, elementId + ".label", true);
         }
         return v;
@@ -714,13 +714,13 @@ public class MainActivity extends Activity implements LocationListener {
         if (statsToday == null || statsWeek == null || statsMonth == null || statsTotal == null || statsRecord == null) return;
         long todaySteps = currentTodaySteps();
         long week = sumHistory(7), month = sumHistory(30);
-        statsToday.setText(fmt(todaySteps)); applyUi(statsToday, "stats.today", false);
-        statsWeek.setText(fmt(week)); applyUi(statsWeek, "stats.week", false);
-        statsMonth.setText(fmt(month)); applyUi(statsMonth, "stats.month", false);
-        statsTotal.setText(fmt(Math.max(StepsStore.total(this), activitySnapshot.optLong("total_steps",0)))); applyUi(statsTotal, "stats.total", false);
+        statsToday.setText(fmt(todaySteps)); applyUiDynamicText(statsToday, "stats.today");
+        statsWeek.setText(fmt(week)); applyUiDynamicText(statsWeek, "stats.week");
+        statsMonth.setText(fmt(month)); applyUiDynamicText(statsMonth, "stats.month");
+        statsTotal.setText(fmt(Math.max(StepsStore.total(this), activitySnapshot.optLong("total_steps",0)))); applyUiDynamicText(statsTotal, "stats.total");
         JSONObject record = activitySnapshot.optJSONObject("record");
         long best = Math.max(StepsStore.record(this), record == null ? 0 : record.optLong("best_daily_steps"));
-        statsRecord.setText(fmt(best)); applyUi(statsRecord, "stats.record", false);
+        statsRecord.setText(fmt(best)); applyUiDynamicText(statsRecord, "stats.record");
         for (int i = 0; i < historyStepLabels.size() && i < historyStepDates.size(); i++) {
             historyStepLabels.get(i).setText(fmt(stepsForIsoDate(historyStepDates.get(i))) + " kroków");
         }
@@ -780,12 +780,12 @@ public class MainActivity extends Activity implements LocationListener {
         applyUi(mapRouteStatus, "map.routeStatus", true);
         addGap(routeCard, 10);
         mapRouteButton = actionButton(isRouteActive() ? "Zakończ spacer" : "Rozpocznij spacer", true);
-        applyUi(mapRouteButton, "map.routeButton", true);
         routeCard.addView(mapRouteButton, fullWidth());
         mapRouteButton.setOnClickListener(v -> {
             if (isRouteActive()) stopRoute();
             else beginRoute();
         });
+        applyUi(mapRouteButton, "map.routeButton", true);
 
         addGap(body, 12);
         LinearLayout mapCard = card();
@@ -882,9 +882,9 @@ public class MainActivity extends Activity implements LocationListener {
         form.addView(diaryBodyInput, new LinearLayout.LayoutParams(-1, dp(112)));
         addGap(form, 10);
         TextView save = actionButton("Zapisz wpis", true);
-        applyUi(save, "diary.saveButton", true);
         form.addView(save, fullWidth());
         save.setOnClickListener(v -> saveDiaryEntry());
+        applyUi(save, "diary.saveButton", true);
         addGap(body, 14);
         LinearLayout entriesCard = card();
         body.addView(entriesCard, fullWidth());
@@ -946,7 +946,6 @@ public class MainActivity extends Activity implements LocationListener {
         }
         addGap(body, 12);
         TextView logout = actionButton("Wyloguj się", false);
-        applyUi(logout, "more.logout", true);
         body.addView(logout, fullWidth());
         logout.setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setTitle("Wylogować się?")
@@ -954,6 +953,7 @@ public class MainActivity extends Activity implements LocationListener {
                 .setNegativeButton("Anuluj", null)
                 .setPositiveButton("Wyloguj", (d,w) -> logout())
                 .show());
+        applyUi(logout, "more.logout", true);
         return scroll;
     }
 
@@ -1550,15 +1550,15 @@ public class MainActivity extends Activity implements LocationListener {
         double km = steps * stride / 100000.0;
         long calories = Math.round(steps * weight * 0.0005);
         long minutes = Math.round(steps / 100.0);
-        if (homeSteps != null) { homeSteps.setText(fmt(steps)); applyUi(homeSteps, "home.steps", false); }
-        if (homeDistance != null) { homeDistance.setText(String.format(Locale.forLanguageTag("pl-PL"),"%.2f km",km)); applyUi(homeDistance, "home.distance", false); }
-        if (homeCalories != null) { homeCalories.setText(fmt(calories) + " kcal"); applyUi(homeCalories, "home.calories", false); }
-        if (homeMinutes != null) { homeMinutes.setText(fmt(minutes) + " min"); applyUi(homeMinutes, "home.minutes", false); }
-        if (homeTotal != null) { homeTotal.setText(fmt(Math.max(StepsStore.total(this),activitySnapshot.optLong("total_steps",0)))); applyUi(homeTotal, "home.total", false); }
+        if (homeSteps != null) { homeSteps.setText(fmt(steps)); applyUiDynamicText(homeSteps, "home.steps"); }
+        if (homeDistance != null) { homeDistance.setText(String.format(Locale.forLanguageTag("pl-PL"),"%.2f km",km)); applyUiDynamicText(homeDistance, "home.distance"); }
+        if (homeCalories != null) { homeCalories.setText(fmt(calories) + " kcal"); applyUiDynamicText(homeCalories, "home.calories"); }
+        if (homeMinutes != null) { homeMinutes.setText(fmt(minutes) + " min"); applyUiDynamicText(homeMinutes, "home.minutes"); }
+        if (homeTotal != null) { homeTotal.setText(fmt(Math.max(StepsStore.total(this),activitySnapshot.optLong("total_steps",0)))); applyUiDynamicText(homeTotal, "home.total"); }
         if (homeRecord != null) {
             JSONObject record = activitySnapshot.optJSONObject("record");
             homeRecord.setText(fmt(Math.max(StepsStore.record(this),record == null ? 0 : record.optLong("best_daily_steps"))));
-            applyUi(homeRecord, "home.record", false);
+            applyUiDynamicText(homeRecord, "home.record");
         }
         if (homeSensorStatus != null) {
             boolean ready = StepsStore.prefs(this).getBoolean("sensor_ready",false);
@@ -1620,18 +1620,70 @@ public class MainActivity extends Activity implements LocationListener {
         });
     }
 
+    private String uiPathForElement(String elementId) {
+        if (elementId == null) return uiPathForTab();
+        if (elementId.startsWith("home.")) return "/native-home";
+        if (elementId.startsWith("stats.")) return "/native-stats";
+        if (elementId.startsWith("map.")) return "/native-map";
+        if (elementId.startsWith("diary.")) return "/native-diary";
+        if (elementId.startsWith("more.")) return "/native-more";
+        return uiPathForTab();
+    }
+
+    private JSONObject uiConfigFor(String elementId) {
+        JSONObject document = uiDocuments.get(uiPathForElement(elementId));
+        JSONObject elements = document == null ? null : document.optJSONObject("elements");
+        return elements == null ? null : elements.optJSONObject("target:" + elementId);
+    }
+
+    private void applyUiDynamicText(TextView view, String elementId) {
+        if (view == null) return;
+        JSONObject config = uiConfigFor(elementId);
+        if (config != null) {
+            String format = config.optString("text", "").trim();
+            if (!format.isEmpty()) {
+                String value = view.getText() == null ? "" : view.getText().toString();
+                view.setText(format.contains("{value}") ? format.replace("{value}", value) : format + " " + value);
+            }
+        }
+        applyUi(view, elementId, false);
+    }
+
     private void applyUi(View view, String elementId, boolean allowText) {
         if (view == null) return;
-        JSONObject document = uiDocuments.get(uiPathForTab());
-        JSONObject elements = document == null ? null : document.optJSONObject("elements");
-        JSONObject config = elements == null ? null : elements.optJSONObject("target:" + elementId);
+        JSONObject config = uiConfigFor(elementId);
         if (config == null) return;
-        uiTargetViews.put(elementId, view);
-        uiTargetViews.put("target:" + elementId, view);
+        if (uiPathForElement(elementId).equals(uiPathForTab())) {
+            uiTargetViews.put(elementId, view);
+            uiTargetViews.put("target:" + elementId, view);
+        }
         try {
             JSONObject safeConfig = new JSONObject(config.toString());
             if (!allowText) safeConfig.remove("text");
             NativeVisualEditor.applyView(view, safeConfig, this);
+            String action = config.optString("action", "");
+            String targetId = config.optString("targetId", "");
+            String href = config.optString("href", "");
+            if (("open".equals(action) || "close".equals(action) || "toggle".equals(action)) && !targetId.isEmpty()) {
+                view.setOnClickListener(v -> {
+                    View target = uiTargetViews.get(targetId);
+                    if (target == null) return;
+                    boolean hidden = target.getVisibility() != View.VISIBLE;
+                    boolean hide = "close".equals(action) || ("toggle".equals(action) && !hidden);
+                    JSONObject targetConfig = uiConfigFor(targetId.startsWith("target:") ? targetId.substring(7) : targetId);
+                    if (targetConfig != null) {
+                        try { targetConfig.put("hidden", hide); } catch (Exception ignored) { }
+                    }
+                    target.setVisibility(hide ? View.GONE : View.VISIBLE);
+                    String animation = config.optString("openAnimation", "fade");
+                    if (!hide && !"none".equals(animation)) {
+                        target.setAlpha(0f);
+                        target.animate().alpha(1f).setDuration("slide-up".equals(animation) ? 240 : 180).start();
+                    }
+                });
+            } else if (!href.isEmpty()) {
+                view.setOnClickListener(v -> openEditorHref(href));
+            }
         } catch (Exception ignored) { }
     }
 
