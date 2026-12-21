@@ -608,10 +608,13 @@ public class MainActivity extends Activity implements LocationListener {
         applyUi(citiesCard, "home.citiesCard", false);
         LinearLayout cityTitle = row();
         citiesCard.addView(cityTitle, fullWidth());
-        cityTitle.addView(makeText("Odwiedzone miasta", 16, WHITE, true), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView homeCitiesTitle = makeText("Odwiedzone miasta", 16, WHITE, true);
+        cityTitle.addView(homeCitiesTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        applyUi(homeCitiesTitle, "home.citiesTitle", true);
         TextView allCities = makeText("Zobacz mapę  ›", 11, MINT, true);
         cityTitle.addView(allCities);
         allCities.setOnClickListener(v -> showTab("map"));
+        applyUi(allCities, "home.citiesLink", true);
         addCityPreview(citiesCard, 3);
 
         updateHomeMetrics();
@@ -661,8 +664,8 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout chartCard = card();
         body.addView(chartCard, fullWidth());
         applyUi(chartCard, "stats.chartCard", false);
-        addText(chartCard, "Ostatnie 7 dni", 16, WHITE, true);
-        addText(chartCard, "Liczba kroków zarejestrowanych każdego dnia.", 11, MUTED, false);
+        applyUi(addText(chartCard, "Ostatnie 7 dni", 16, WHITE, true), "stats.chartTitle", true);
+        applyUi(addText(chartCard, "Liczba kroków zarejestrowanych każdego dnia.", 11, MUTED, false), "stats.chartDescription", true);
         addGap(chartCard, 10);
         stepChart = new StepBarChart(this);
         chartCard.addView(stepChart, new LinearLayout.LayoutParams(-1, dp(170)));
@@ -670,8 +673,8 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout historyCard = card();
         body.addView(historyCard, fullWidth());
         applyUi(historyCard, "stats.historyCard", false);
-        addText(historyCard, "Historia aktywności", 16, WHITE, true);
-        addText(historyCard, "Dane pochodzą z czujnika telefonu i synchronizacji konta.", 11, MUTED, false);
+        applyUi(addText(historyCard, "Historia aktywności", 16, WHITE, true), "stats.historyTitle", true);
+        applyUi(addText(historyCard, "Dane pochodzą z czujnika telefonu i synchronizacji konta.", 11, MUTED, false), "stats.historyDescription", true);
         addGap(historyCard, 10);
         addHistoryRows(historyCard, 30);
         updateStatsMetrics();
@@ -784,7 +787,7 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout routeCard = card();
         body.addView(routeCard, fullWidth());
         applyUi(routeCard, "map.routeCard", false);
-        addText(routeCard, "Śledzenie spaceru", 17, WHITE, true);
+        applyUi(addText(routeCard, "Śledzenie spaceru", 17, WHITE, true), "map.routeTitle", true);
         mapRouteStatus = addText(routeCard, isRouteActive() ? "Trasa jest aktualnie rejestrowana." : "Licz trasę GPS w czasie spaceru.", 12, MUTED, false);
         applyUi(mapRouteStatus, "map.routeStatus", true);
         addGap(routeCard, 10);
@@ -802,11 +805,14 @@ public class MainActivity extends Activity implements LocationListener {
         applyUi(mapCard, "map.mapCard", false);
         LinearLayout mapTitle = row();
         mapCard.addView(mapTitle, fullWidth());
-        mapTitle.addView(makeText("Mapa OpenStreetMap", 16, WHITE, true), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView mapHeading = makeText("Mapa OpenStreetMap", 16, WHITE, true);
+        mapTitle.addView(mapHeading, new LinearLayout.LayoutParams(0, -2, 1));
+        applyUi(mapHeading, "map.mapTitle", true);
         TextView locate = makeText("Moja pozycja  ⌖", 11, MINT, true);
         mapTitle.addView(locate);
         locate.setOnClickListener(v -> showCurrentLocation());
-        addText(mapCard, "Przytrzymaj mapę, aby zapisać wybrane miejsce.", 11, MUTED, false);
+        applyUi(locate, "map.locateButton", true);
+        applyUi(addText(mapCard, "Przytrzymaj mapę, aby zapisać wybrane miejsce.", 11, MUTED, false), "map.mapHint", true);
         addGap(mapCard, 10);
 
         mapView = new MapView(this);
@@ -843,8 +849,8 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout cityCard = card();
         body.addView(cityCard, fullWidth());
         applyUi(cityCard, "map.citiesCard", false);
-        addText(cityCard, "Odwiedzone miasta", 16, WHITE, true);
-        addText(cityCard, "Dodawaj miejsca, które odwiedziłeś. Pojawią się w Twojej historii.", 11, MUTED, false);
+        applyUi(addText(cityCard, "Odwiedzone miasta", 16, WHITE, true), "map.citiesTitle", true);
+        applyUi(addText(cityCard, "Dodawaj miejsca, które odwiedziłeś. Pojawią się w Twojej historii.", 11, MUTED, false), "map.citiesDescription", true);
         addGap(cityCard, 8);
         cityInput = field("Nazwa miasta", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         countryInput = field("Kraj", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
@@ -855,6 +861,7 @@ public class MainActivity extends Activity implements LocationListener {
         TextView addCity = actionButton("Dodaj odwiedzone miasto", false);
         cityCard.addView(addCity, fullWidth());
         addCity.setOnClickListener(v -> addCity());
+        applyUi(addCity, "map.addCityButton", true);
         addGap(cityCard, 10);
         addCityPreview(cityCard, 100);
 
@@ -862,13 +869,13 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout placesCard = card();
         body.addView(placesCard, fullWidth());
         applyUi(placesCard, "map.placesCard", false);
-        addText(placesCard, "Zapisane miejsca", 16, WHITE, true);
+        applyUi(addText(placesCard, "Zapisane miejsca", 16, WHITE, true), "map.placesTitle", true);
         addPlacesList(placesCard);
         addGap(body, 12);
         LinearLayout routesCard = card();
         body.addView(routesCard, fullWidth());
         applyUi(routesCard, "map.routesCard", false);
-        addText(routesCard, "Ostatnie trasy", 16, WHITE, true);
+        applyUi(addText(routesCard, "Ostatnie trasy", 16, WHITE, true), "map.routesTitle", true);
         addRoutesList(routesCard);
 
         if (checkLocationPermission()) loadLastLocation();
@@ -882,7 +889,7 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout form = card();
         body.addView(form, fullWidth());
         applyUi(form, "diary.formCard", false);
-        addText(form, "Nowy wpis", 17, WHITE, true);
+        applyUi(addText(form, "Nowy wpis", 17, WHITE, true), "diary.formTitle", true);
         diaryTitleInput = field("Tytuł wpisu", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         form.addView(diaryTitleInput, fullWidth());
         addGap(form, 8);
@@ -903,7 +910,7 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout entriesCard = card();
         body.addView(entriesCard, fullWidth());
         applyUi(entriesCard, "diary.entriesCard", false);
-        addText(entriesCard, "Twoje wpisy", 16, WHITE, true);
+        applyUi(addText(entriesCard, "Twoje wpisy", 16, WHITE, true), "diary.entriesTitle", true);
         addDiaryEntries(entriesCard);
         return scroll;
     }
@@ -915,23 +922,23 @@ public class MainActivity extends Activity implements LocationListener {
         LinearLayout account = card();
         body.addView(account, fullWidth());
         applyUi(account, "more.accountCard", false);
-        addText(account, "Twoje konto", 16, WHITE, true);
-        addText(account, currentUser.optString("email", StepsStore.email(this)), 13, MINT, true);
-        addText(account, isAdmin() ? "Administrator" : "Użytkownik", 11, MUTED, false);
+        applyUi(addText(account, "Twoje konto", 16, WHITE, true), "more.accountTitle", true);
+        applyUi(addText(account, currentUser.optString("email", StepsStore.email(this)), 13, MINT, true), "more.accountEmail", true);
+        applyUi(addText(account, isAdmin() ? "Administrator" : "Użytkownik", 11, MUTED, false), "more.accountRole", true);
         addGap(body, 12);
 
         LinearLayout settings = card();
         body.addView(settings, fullWidth());
         applyUi(settings, "more.settingsCard", false);
-        addText(settings, "Ustawienia krokomierza", 16, WHITE, true);
-        addText(settings, "Dostosuj pomiar do swojego sposobu chodzenia.", 11, MUTED, false);
+        applyUi(addText(settings, "Ustawienia krokomierza", 16, WHITE, true), "more.settings", true);
+        applyUi(addText(settings, "Dostosuj pomiar do swojego sposobu chodzenia.", 11, MUTED, false), "more.settingsDescription", true);
         addGap(settings, 10);
-        addText(settings, "Długość kroku (cm)", 12, MUTED, true);
+        applyUi(addText(settings, "Długość kroku (cm)", 12, MUTED, true), "more.strideLabel", true);
         strideInput = field("72", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         strideInput.setText(String.valueOf(StepsStore.strideCm(this)));
         settings.addView(strideInput, fullWidth());
         addGap(settings, 8);
-        addText(settings, "Masa ciała (kg)", 12, MUTED, true);
+        applyUi(addText(settings, "Masa ciała (kg)", 12, MUTED, true), "more.weightLabel", true);
         weightInput = field("70", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         weightInput.setText(String.valueOf(StepsStore.weightKg(this)));
         settings.addView(weightInput, fullWidth());
@@ -941,21 +948,24 @@ public class MainActivity extends Activity implements LocationListener {
         lowPowerSwitch.setTextColor(WHITE);
         lowPowerSwitch.setChecked(deviceSettings.optBoolean("low_power_mode", false));
         settings.addView(lowPowerSwitch, fullWidth());
+        applyUi(lowPowerSwitch, "more.lowPowerSwitch", true);
         notificationsSwitch = new Switch(this);
         notificationsSwitch.setText("Powiadomienia o działaniu krokomierza");
         notificationsSwitch.setTextColor(WHITE);
         notificationsSwitch.setChecked(deviceSettings.optBoolean("notifications_enabled", true));
         settings.addView(notificationsSwitch, fullWidth());
+        applyUi(notificationsSwitch, "more.notificationsSwitch", true);
         addGap(settings, 10);
         TextView saveSettings = actionButton("Zapisz ustawienia", true);
         settings.addView(saveSettings, fullWidth());
         saveSettings.setOnClickListener(v -> saveSettings());
+        applyUi(saveSettings, "more.saveSettingsButton", true);
 
         addGap(body, 12);
         LinearLayout awards = card();
         body.addView(awards, fullWidth());
         applyUi(awards, "more.awardsCard", false);
-        addText(awards, "Osiągnięcia", 16, WHITE, true);
+        applyUi(addText(awards, "Osiągnięcia", 16, WHITE, true), "more.achievements", true);
         addAchievements(awards);
 
         if (isAdmin()) {
@@ -981,10 +991,12 @@ public class MainActivity extends Activity implements LocationListener {
         applyUi(admin, "more.adminCard", false);
         LinearLayout title = row();
         admin.addView(title, fullWidth());
-        title.addView(makeText("Panel administratora", 16, WHITE, true), new LinearLayout.LayoutParams(0,-2,1));
+        TextView adminHeading = makeText("Panel administratora", 16, WHITE, true);
+        title.addView(adminHeading, new LinearLayout.LayoutParams(0,-2,1));
+        applyUi(adminHeading, "more.adminTitle", true);
         TextView badge = makeText("ADMIN", 10, ORANGE, true);
         title.addView(badge);
-        addText(admin, "Zarządzaj wyprawami widocznymi w aplikacji.", 11, MUTED, false);
+        applyUi(addText(admin, "Zarządzaj wyprawami widocznymi w aplikacji.", 11, MUTED, false), "more.adminDescription", true);
         addGap(admin, 8);
         tripCityInput = field("Miasto wyprawy", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         admin.addView(tripCityInput, fullWidth());
@@ -999,10 +1011,12 @@ public class MainActivity extends Activity implements LocationListener {
         TextView create = actionButton("Utwórz wyprawę", true);
         admin.addView(create, fullWidth());
         create.setOnClickListener(v -> createTrip());
+        applyUi(create, "more.createTripButton", true);
         addGap(admin, 12);
         TextView openEditor = actionButton("🧩 Edytor wyglądu aplikacji", true);
         admin.addView(openEditor, fullWidth());
         openEditor.setOnClickListener(v -> openVisualEditor());
+        applyUi(openEditor, "more.openEditorButton", true);
         addGap(admin, 8);
         addAdminTrips(admin);
         buildAdminResetPanel(parent);
@@ -1013,6 +1027,7 @@ public class MainActivity extends Activity implements LocationListener {
         reset.setTextSize(12);
         parent.addView(reset, fullWidth());
         reset.setOnClickListener(v -> showAdminResetCodeDialog());
+        applyUi(reset, "more.resetButton", true);
     }
 
     private void showAdminResetCodeDialog() {
