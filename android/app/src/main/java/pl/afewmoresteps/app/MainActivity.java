@@ -544,6 +544,7 @@ public class MainActivity extends Activity implements LocationListener {
         addHeader(body, "A Few More Steps", "Każdy krok prowadzi dalej.");
         LinearLayout hero = card();
         body.addView(hero, fullWidth());
+        applyUi(hero, "home.heroCard", false);
         TextView heroLabel = addText(hero, "AKTYWNOŚĆ NA ŻYWO", 10, TEAL, true);
         applyUi(heroLabel, "home.heroLabel", true);
         homeSteps = addText(hero, fmt(currentTodaySteps()), 56, MINT, true);
@@ -566,6 +567,8 @@ public class MainActivity extends Activity implements LocationListener {
         body.addView(totals, fullWidth());
         LinearLayout totalCard = card();
         LinearLayout recordCard = card();
+        applyUi(totalCard, "home.totalCard", false);
+        applyUi(recordCard, "home.recordCard", false);
         totals.addView(totalCard, new LinearLayout.LayoutParams(0, -1, 1));
         LinearLayout.LayoutParams rc = new LinearLayout.LayoutParams(0, -1, 1);
         rc.leftMargin = dp(8);
@@ -582,6 +585,7 @@ public class MainActivity extends Activity implements LocationListener {
         addGap(body, 14);
         LinearLayout quick = card();
         body.addView(quick, fullWidth());
+        applyUi(quick, "home.quickCard", false);
         applyUi(addText(quick, "Wszystko w jednym miejscu", 17, WHITE, true), "home.quickTitle", true);
         applyUi(addText(quick, "Sprawdź historię, zapisz odwiedzone miasto lub rozpocznij spacer na mapie.", 12, MUTED, false), "home.quickDescription", true);
         addGap(quick, 12);
@@ -601,6 +605,7 @@ public class MainActivity extends Activity implements LocationListener {
         addGap(body, 14);
         LinearLayout citiesCard = card();
         body.addView(citiesCard, fullWidth());
+        applyUi(citiesCard, "home.citiesCard", false);
         LinearLayout cityTitle = row();
         citiesCard.addView(cityTitle, fullWidth());
         cityTitle.addView(makeText("Odwiedzone miasta", 16, WHITE, true), new LinearLayout.LayoutParams(0, -2, 1));
@@ -639,6 +644,7 @@ public class MainActivity extends Activity implements LocationListener {
         addHeader(body, "Statystyki", "Historia Twojej aktywności.");
         LinearLayout summary = card();
         body.addView(summary, fullWidth());
+        applyUi(summary, "stats.summaryCard", false);
         applyUi(addText(summary, "Podsumowanie", 17, WHITE, true), "stats.summary", true);
         LinearLayout r1 = row();
         summary.addView(r1, fullWidth());
@@ -654,6 +660,7 @@ public class MainActivity extends Activity implements LocationListener {
         addGap(body, 14);
         LinearLayout chartCard = card();
         body.addView(chartCard, fullWidth());
+        applyUi(chartCard, "stats.chartCard", false);
         addText(chartCard, "Ostatnie 7 dni", 16, WHITE, true);
         addText(chartCard, "Liczba kroków zarejestrowanych każdego dnia.", 11, MUTED, false);
         addGap(chartCard, 10);
@@ -662,6 +669,7 @@ public class MainActivity extends Activity implements LocationListener {
         addGap(body, 14);
         LinearLayout historyCard = card();
         body.addView(historyCard, fullWidth());
+        applyUi(historyCard, "stats.historyCard", false);
         addText(historyCard, "Historia aktywności", 16, WHITE, true);
         addText(historyCard, "Dane pochodzą z czujnika telefonu i synchronizacji konta.", 11, MUTED, false);
         addGap(historyCard, 10);
@@ -775,6 +783,7 @@ public class MainActivity extends Activity implements LocationListener {
         addHeader(body, "Mapa i lokalizacja", "Odkrywaj miejsca i zapisuj swoje trasy.");
         LinearLayout routeCard = card();
         body.addView(routeCard, fullWidth());
+        applyUi(routeCard, "map.routeCard", false);
         addText(routeCard, "Śledzenie spaceru", 17, WHITE, true);
         mapRouteStatus = addText(routeCard, isRouteActive() ? "Trasa jest aktualnie rejestrowana." : "Licz trasę GPS w czasie spaceru.", 12, MUTED, false);
         applyUi(mapRouteStatus, "map.routeStatus", true);
@@ -790,6 +799,7 @@ public class MainActivity extends Activity implements LocationListener {
         addGap(body, 12);
         LinearLayout mapCard = card();
         body.addView(mapCard, fullWidth());
+        applyUi(mapCard, "map.mapCard", false);
         LinearLayout mapTitle = row();
         mapCard.addView(mapTitle, fullWidth());
         mapTitle.addView(makeText("Mapa OpenStreetMap", 16, WHITE, true), new LinearLayout.LayoutParams(0, -2, 1));
@@ -832,6 +842,7 @@ public class MainActivity extends Activity implements LocationListener {
         addGap(body, 12);
         LinearLayout cityCard = card();
         body.addView(cityCard, fullWidth());
+        applyUi(cityCard, "map.citiesCard", false);
         addText(cityCard, "Odwiedzone miasta", 16, WHITE, true);
         addText(cityCard, "Dodawaj miejsca, które odwiedziłeś. Pojawią się w Twojej historii.", 11, MUTED, false);
         addGap(cityCard, 8);
@@ -850,11 +861,13 @@ public class MainActivity extends Activity implements LocationListener {
         addGap(body, 12);
         LinearLayout placesCard = card();
         body.addView(placesCard, fullWidth());
+        applyUi(placesCard, "map.placesCard", false);
         addText(placesCard, "Zapisane miejsca", 16, WHITE, true);
         addPlacesList(placesCard);
         addGap(body, 12);
         LinearLayout routesCard = card();
         body.addView(routesCard, fullWidth());
+        applyUi(routesCard, "map.routesCard", false);
         addText(routesCard, "Ostatnie trasy", 16, WHITE, true);
         addRoutesList(routesCard);
 
@@ -868,6 +881,7 @@ public class MainActivity extends Activity implements LocationListener {
         addHeader(body, "Dziennik spacerów", "Zapisuj wspomnienia z drogi.");
         LinearLayout form = card();
         body.addView(form, fullWidth());
+        applyUi(form, "diary.formCard", false);
         addText(form, "Nowy wpis", 17, WHITE, true);
         diaryTitleInput = field("Tytuł wpisu", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         form.addView(diaryTitleInput, fullWidth());
@@ -888,6 +902,7 @@ public class MainActivity extends Activity implements LocationListener {
         addGap(body, 14);
         LinearLayout entriesCard = card();
         body.addView(entriesCard, fullWidth());
+        applyUi(entriesCard, "diary.entriesCard", false);
         addText(entriesCard, "Twoje wpisy", 16, WHITE, true);
         addDiaryEntries(entriesCard);
         return scroll;
@@ -899,6 +914,7 @@ public class MainActivity extends Activity implements LocationListener {
         addHeader(body, "Więcej", "Konto, ustawienia i odznaki.");
         LinearLayout account = card();
         body.addView(account, fullWidth());
+        applyUi(account, "more.accountCard", false);
         addText(account, "Twoje konto", 16, WHITE, true);
         addText(account, currentUser.optString("email", StepsStore.email(this)), 13, MINT, true);
         addText(account, isAdmin() ? "Administrator" : "Użytkownik", 11, MUTED, false);
@@ -906,6 +922,7 @@ public class MainActivity extends Activity implements LocationListener {
 
         LinearLayout settings = card();
         body.addView(settings, fullWidth());
+        applyUi(settings, "more.settingsCard", false);
         addText(settings, "Ustawienia krokomierza", 16, WHITE, true);
         addText(settings, "Dostosuj pomiar do swojego sposobu chodzenia.", 11, MUTED, false);
         addGap(settings, 10);
@@ -937,6 +954,7 @@ public class MainActivity extends Activity implements LocationListener {
         addGap(body, 12);
         LinearLayout awards = card();
         body.addView(awards, fullWidth());
+        applyUi(awards, "more.awardsCard", false);
         addText(awards, "Osiągnięcia", 16, WHITE, true);
         addAchievements(awards);
 
@@ -960,6 +978,7 @@ public class MainActivity extends Activity implements LocationListener {
     private void buildAdminPanel(LinearLayout parent) {
         LinearLayout admin = card();
         parent.addView(admin, fullWidth());
+        applyUi(admin, "more.adminCard", false);
         LinearLayout title = row();
         admin.addView(title, fullWidth());
         title.addView(makeText("Panel administratora", 16, WHITE, true), new LinearLayout.LayoutParams(0,-2,1));
